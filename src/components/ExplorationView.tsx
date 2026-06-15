@@ -1,0 +1,392 @@
+import React, { useEffect, useRef } from 'react';
+import type { Player, MazeCell, EnemyTemplate } from '../types/game';
+import { SoundToggle } from './SoundToggle';
+
+interface ExplorationViewProps {
+  player: Player;
+  level: number;
+  maze: MazeCell[][];
+  fogOfWar: { revealed: boolean; visible: boolean }[][];
+  monsters: { x: number; y: number; data: EnemyTemplate }[];
+  exit: { x: number; y: number };
+  traps: { x: number; y: number; triggered: boolean }[];
+  journalEntries: { x: number; y: number; id: number; title: string; text: string }[];
+  soundOn: boolean;
+  onToggleSound: () => void;
+  onOpenOverlay: (overlay: 'help' | 'stats' | 'killList' | 'achievements' | 'log') => void;
+  onMove: (key: string) => void;
+  incarnationCount: number;
+}
+
+export const ExplorationView: React.FC<ExplorationViewProps> = ({
+  player,
+  level,
+  maze,
+  fogOfWar,
+  monsters,
+  exit,
+  traps,
+  journalEntries,
+  soundOn,
+  onToggleSound,
+  onOpenOverlay,
+  onMove,
+  incarnationCount,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animationFrameIdRef = useRef<number | null>(null);
+  const cameraRef = useRef({ x: player.x * 32, y: player.y * 32 });
+
+  // References to keep loop variables fresh
+  const playerRef = useRef(player);
+  const mazeRef = useRef(maze);
+  const fogOfWarRef = useRef(fogOfWar);
+  const monstersRef = useRef(monsters);
+  const exitRef = useRef(exit);
+  const trapsRef = useRef(traps);
+  const journalEntriesRef = useRef(journalEntries);
+
+  // Images loaded once
+  const playerImageRef = useRef<HTMLImageElement | null>(null);
+  const journalIconRef = useRef<HTMLImageElement | null>(null);
+  const trapIconRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    playerRef.current = player;
+    mazeRef.current = maze;
+    fogOfWarRef.current = fogOfWar;
+    monstersRef.current = monsters;
+    exitRef.current = exit;
+    trapsRef.current = traps;
+    journalEntriesRef.current = journalEntries;
+  }, [player, maze, fogOfWar, monsters, exit, traps, journalEntries]);
+
+  // Load images
+  useEffect(() => {
+    const pImg = new Image();
+    pImg.src = 'data:image/svg+xml;base64,' + btoa(player.svg);
+    playerImageRef.current = pImg;
+
+    const jIcon = new Image();
+    jIcon.src = 'data:image/svg+xml;base64,' + btoa(
+      `<svg viewBox="0 0 16 16" style="shape-rendering: crispEdges;" xmlns="http://www.w3.org/2000/svg"><path d="M3 1h10v14H3z" fill="#a16207"/><path d="M4 2h8v12H4z" fill="#fef08a"/><path d="M5 4h6v1H5zM5 6h6v1H5zM5 8h6v1H5zM5 10h4v1H5z" fill="#ca8a04"/></svg>`
+    );
+    journalIconRef.current = jIcon;
+
+    const tIcon = new Image();
+    tIcon.src = 'data:image/svg+xml;base64,' + btoa(
+      `<svg viewBox="0 0 16 16" style="shape-rendering: crispEdges;" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="10" height="10" fill="#4a5568"/><rect x="4" y="4" width="8" height="8" fill="#2d3748"/><path d="M5 5l6 6m0-6l-6 6" stroke="#ef4444" stroke-width="2"/></svg>`
+    );
+    trapIconRef.current = tIcon;
+  }, [player.svg]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.imageSmoothingEnabled = false;
+
+    const resizeCanvas = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    const tileSize = 32;
+
+    const drawPixelArtTile = (x: number, y: number, isWall: boolean, alpha: number) => {
+      const pixelSize = tileSize / 8;
+      const baseColors = isWall
+        ? ['#3a4456', '#414c5e', '#343d4e']
+        : ['#22222c', '#252530', '#1e1e28'];
+
+      for (let py = 0; py < 8; py++) {
+        for (let px = 0; px < 8; px++) {
+          const colorIndex = (x * 7 + y * 13 + px * 5 + py * 3) % baseColors.length;
+          const hex = baseColors[colorIndex];
+          const r = parseInt(hex.slice(1, 3), 16);
+          const g = parseInt(hex.slice(3, 5), 16);
+          const b = parseInt(hex.slice(5, 7), 16);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+          ctx.fillRect(x * tileSize + px * pixelSize, y * tileSize + py * pixelSize, pixelSize, pixelSize);
+        }
+      }
+    };
+
+    const renderLoop = () => {
+      const p = playerRef.current;
+      const m = mazeRef.current;
+      const fow = fogOfWarRef.current;
+      const ms = monstersRef.current;
+      const ex = exitRef.current;
+      const ts = trapsRef.current;
+      const js = journalEntriesRef.current;
+
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const targetX = p.x * tileSize;
+      const targetY = p.y * tileSize;
+
+      // Camera interpolation
+      cameraRef.current.x += (targetX - cameraRef.current.x) * 0.1;
+      cameraRef.current.y += (targetY - cameraRef.current.y) * 0.1;
+
+      const offsetX = canvas.width / 2 - cameraRef.current.x;
+      const offsetY = canvas.height / 2 - cameraRef.current.y;
+
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+
+      const startX = Math.floor((cameraRef.current.x - canvas.width / 2) / tileSize) - 1;
+      const endX = Math.ceil((cameraRef.current.x + canvas.width / 2) / tileSize) + 1;
+      const startY = Math.floor((cameraRef.current.y - canvas.height / 2) / tileSize) - 1;
+      const endY = Math.ceil((cameraRef.current.y + canvas.height / 2) / tileSize) + 1;
+
+      // Draw maze cells
+      for (let y = Math.max(0, startY); y < Math.min(m.length, endY); y++) {
+        for (let x = Math.max(0, startX); x < Math.min(m[y].length, endX); x++) {
+          if (!fow[y] || !fow[y][x] || !fow[y][x].revealed) continue;
+          const alpha = fow[y][x].visible ? 1.0 : 0.3;
+          drawPixelArtTile(x, y, m[y][x].isWall, alpha);
+        }
+      }
+
+      // Draw exit if visible and all monsters defeated
+      if (ms.length === 0 && fow[ex.y] && fow[ex.y][ex.x] && fow[ex.y][ex.x].visible) {
+        const glow = Math.abs(Math.sin(Date.now() / 400)) * 10 + 5;
+        ctx.shadowColor = '#67e8f9';
+        ctx.shadowBlur = glow;
+        ctx.fillStyle = 'rgba(107, 232, 249, 1)';
+        ctx.fillRect(ex.x * tileSize, ex.y * tileSize, tileSize, tileSize);
+        ctx.shadowBlur = 0;
+      }
+
+      // Draw traps
+      ts.forEach((t) => {
+        if (t.triggered && fow[t.y] && fow[t.y][t.x] && fow[t.y][t.x].visible && trapIconRef.current?.complete) {
+          ctx.drawImage(trapIconRef.current, t.x * tileSize, t.y * tileSize, tileSize, tileSize);
+        }
+      });
+
+      // Draw journal entries
+      js.forEach((j) => {
+        if (fow[j.y] && fow[j.y][j.x] && fow[j.y][j.x].visible && journalIconRef.current?.complete) {
+          ctx.drawImage(journalIconRef.current, j.x * tileSize, j.y * tileSize, tileSize, tileSize);
+        }
+      });
+
+      // Draw monsters
+      ms.forEach((monster) => {
+        if (fow[monster.y] && fow[monster.y][monster.x] && fow[monster.y][monster.x].visible) {
+          ctx.fillStyle = monster.data.isElite ? '#f59e0b' : '#ef4444';
+          ctx.beginPath();
+          ctx.arc(
+            monster.x * tileSize + tileSize / 2,
+            monster.y * tileSize + tileSize / 2,
+            tileSize * 0.35,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+      });
+
+      // Draw player
+      if (playerImageRef.current?.complete) {
+        ctx.drawImage(playerImageRef.current, p.x * tileSize, p.y * tileSize, tileSize, tileSize);
+      }
+
+      ctx.restore();
+
+      animationFrameIdRef.current = requestAnimationFrame(renderLoop);
+    };
+
+    renderLoop();
+
+    return () => {
+      window.removeEventListener('resize', resizeCanvas);
+      if (animationFrameIdRef.current) {
+        cancelAnimationFrame(animationFrameIdRef.current);
+      }
+    };
+  }, []);
+
+  // Listen to keyboard movement
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      onMove(e.key);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onMove]);
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden text-gray-200">
+      <canvas ref={canvasRef} className="fixed top-0 left-0 w-full h-full z-1 bg-[#111827]" />
+
+      {/* Top Bar Navigation */}
+      <div className="fixed top-4 left-4 right-4 z-10 flex justify-between items-start pointer-events-none">
+        {/* Fill left space to align elements */}
+        <div className="w-16 h-10 pointer-events-auto" />
+        
+        <div className="flex flex-col items-center select-none">
+          <svg className="w-16 h-16" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <path d="M50 10 L90 50 L50 90 L10 50 Z" stroke="#9575cd" strokeWidth="3" fill="none" style={{ filter: 'drop-shadow(0 0 2px #512da8)' }} />
+            <circle cx="50" cy="50" r="25" stroke="#9575cd" strokeWidth="3" fill="none" />
+            <path d="M50 25 L75 50 L50 75 L25 50 Z" stroke="#9575cd" strokeWidth="3" fill="none" />
+            <path d="M50 10 L50 25 M90 50 L75 50 M50 90 L50 75 M10 50 L25 50" stroke="#9575cd" strokeWidth="3" fill="none" />
+          </svg>
+          <div className="font-tech text-cyan-400 text-sm tracking-widest -mt-2" style={{ textShadow: '0 0 5px #7e57c2' }}>
+            PHASE SIX
+          </div>
+        </div>
+
+        <div className="flex gap-2 pointer-events-auto">
+          <button
+            onClick={() => onOpenOverlay('achievements')}
+            className="sound-toggle-btn border-[#facc15]"
+            title="Erfolge"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-300">
+              <path d="M12 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-2" />
+              <path d="M12 12h10l-4-4 4-4h-10V2h10v20h-10z" />
+            </svg>
+          </button>
+          <button
+            onClick={() => onOpenOverlay('killList')}
+            className="sound-toggle-btn border-cyan-400"
+            title="Besiegte Monster"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-cyan-300">
+              <path d="M10 21H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h10c.22 0 .44.02.65.05.28.03.55.08.82.14l.2.05.2.06.18.06.2.07.18.08.2.09.16.09c.27.15.53.34.77.56l.24.24c.48.48.87 1.03 1.12 1.62l.16.37c.07.2.14.4.19.6.05.2.09.4.12.61.03.21.05.43.05.65v3a2 2 0 0 1-2 2h-1.5m-5-2v-4m-4 4v-4m8 4v-4m-4 4h4m6-12v4m-4-4v4m8-4v4m-4-4h4" />
+              <path d="M4 7V5a2 2 0 0 1 2-2h2" />
+              <path d="M20 15V9a2 2 0 0 0-2-2h-2" />
+            </svg>
+          </button>
+          <button
+            onClick={() => onOpenOverlay('stats')}
+            className="sound-toggle-btn border-cyan-400"
+            title="Charakterwerte"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-cyan-300">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </button>
+          <button
+            onClick={() => onOpenOverlay('log')}
+            className="sound-toggle-btn border-cyan-400"
+            title="Kampfprotokoll-Archiv"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-cyan-300">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            </svg>
+          </button>
+          <button
+            onClick={() => onOpenOverlay('help')}
+            className="sound-toggle-btn border-cyan-400"
+            title="Spielanleitung"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-cyan-300">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </button>
+          <SoundToggle soundOn={soundOn} onToggle={onToggleSound} />
+        </div>
+      </div>
+
+      {/* D-Pad controls for touch devices */}
+      <div className="fixed bottom-4 left-4 z-20 grid grid-cols-3 gap-2 w-32 md:hidden">
+        <div />
+        <button
+          onClick={() => onMove('ArrowUp')}
+          className="d-pad-btn"
+        >
+          ▲
+        </button>
+        <div />
+        <button
+          onClick={() => onMove('ArrowLeft')}
+          className="d-pad-btn"
+        >
+          ◄
+        </button>
+        <div />
+        <button
+          onClick={() => onMove('ArrowRight')}
+          className="d-pad-btn"
+        >
+          ►
+        </button>
+        <div />
+        <button
+          onClick={() => onMove('ArrowDown')}
+          className="d-pad-btn"
+        >
+          ▼
+        </button>
+        <div />
+      </div>
+
+      {/* Bottom HUD bar */}
+      <div
+        id="exploration-ui"
+        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-10 bg-gray-900/90 text-gray-300 px-6 py-4 border-4 border-cyan-700 select-none max-w-[95vw] w-full md:w-auto"
+        style={{
+          boxShadow: 'inset 0 0 0 4px #1f2937, inset 0 0 0 8px #22d3ee',
+        }}
+      >
+        <div className="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-xs sm:text-sm font-tech">
+          <div>
+            <span className="text-gray-400">EBENE: </span>
+            <span className="text-lg text-cyan-400 font-bold">{level}</span>
+          </div>
+          <div>
+            <span className="text-gray-400">LEBEN: </span>
+            <span className="text-lg text-blue-400 font-bold">
+              {player.hp}/{player.maxHp}
+              {player.boostHp > 0 && (
+                <span className="text-green-400"> (+{player.boostHp})</span>
+              )}
+            </span>
+          </div>
+          <div>
+            <span className="text-gray-400">STRESS: </span>
+            <span className="text-lg text-purple-400 font-bold">
+              {player.stress}/{player.maxStress}
+            </span>
+          </div>
+          <div>
+            <span className="text-gray-400">WAFFE: </span>
+            <span className="text-lg text-yellow-400 font-bold">{player.waffe.name}</span>
+          </div>
+          <div>
+            <span className="text-gray-400">ITEM: </span>
+            <span className="text-lg text-yellow-400 font-bold">
+              {player.consumable ? player.consumable.name : '---'}
+            </span>
+          </div>
+          <div>
+            <span className="text-gray-400">INKARNATION: </span>
+            <span className="text-lg text-purple-300 font-bold">{incarnationCount}</span>
+          </div>
+          <div>
+            <span className="text-gray-400 text-red-400 font-bold">
+              MONSTER ÜBRIG: {monsters.length}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
