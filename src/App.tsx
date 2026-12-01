@@ -82,6 +82,11 @@ const App: React.FC = () => {
     rolls: { value: number; isExploded: boolean }[];
   } | null>(null);
 
+  // Monster, in das der Spieler gelaufen ist (wird an den Kampf übergeben)
+  const [currentEnemy, setCurrentEnemy] = useState<EnemyTemplate | null>(null);
+  // Sperrt die Bewegung zwischen Auslösen der Falle und Schließen des Fallen-Popups
+  const [trapPending, setTrapPending] = useState(false);
+
   const [ambientText, setAmbientText] = useState<string | null>(null);
   const [ambientFade, setAmbientFade] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
@@ -310,6 +315,8 @@ const App: React.FC = () => {
   // Movement input handler
   const handlePlayerMove = (key: string) => {
     if (mode !== 'exploration') return;
+    // Keine Bewegung, solange ein Overlay/Popup offen ist
+    if (activeOverlay || trapPending || trapEvent || showLabyrinthShift) return;
 
     let dx = 0;
     let dy = 0;
@@ -414,9 +421,8 @@ const App: React.FC = () => {
     // 1. Trap Check
     const trapIdx = traps.findIndex((t) => !t.triggered && currentPlayer.x === t.x && currentPlayer.y === t.y);
     if (trapIdx !== -1) {
-      const updatedTraps = [...traps];
-      updatedTraps[trapIdx].triggered = true;
-      setTraps(updatedTraps);
+      setTraps(traps.map((t, i) => (i === trapIdx ? { ...t, triggered: true } : t)));
+      setTrapPending(true);
       triggerTrapEvent(currentPlayer);
       return;
     }
@@ -424,6 +430,9 @@ const App: React.FC = () => {
     // 2. Monster Check
     const monsterIdx = currentMonsters.findIndex((m) => m.x === currentPlayer.x && m.y === currentPlayer.y);
     if (monsterIdx !== -1) {
+      // Genau dieses Monster wird zum Kampfgegner
+      setCurrentEnemy(currentMonsters[monsterIdx].data);
+
       // Remove from map list
       const nextMonsters = [...currentMonsters];
       nextMonsters.splice(monsterIdx, 1);
@@ -534,6 +543,7 @@ const App: React.FC = () => {
   // Close trap view & handle consequences
   const handleCloseTrap = () => {
     setTrapEvent(null);
+    setTrapPending(false);
     if (player.hp <= 0) {
       handleCombatEnd('lose', player, null);
     } else {
@@ -570,6 +580,7 @@ const App: React.FC = () => {
     finalPlayerState: Player,
     defeatedEnemy: EnemyTemplate | null
   ) => {
+    setCurrentEnemy(null);
     if (result === 'win') {
       const nextKilled = [...killedEnemiesThisLevel];
       if (defeatedEnemy) {
@@ -705,10 +716,10 @@ const App: React.FC = () => {
       )}
 
       {/* 3. Turn-based Combat screen */}
-      {mode === 'combat' && (
+      {mode === 'combat' && currentEnemy && (
         <CombatScreen
           initialPlayer={player}
-          initialEnemy={monsters.length > 0 ? monsters[0].data : getEnemyPool()[0]} // fallback if list empty
+          initialEnemy={currentEnemy}
           monstersLeft={monsters.length}
           soundOn={soundOn}
           onToggleSound={handleToggleSound}

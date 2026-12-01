@@ -1,4 +1,6 @@
-# Phase Six: NEXUS — Labyrinth
+# Phase Six: NEXUS — Labyrinth (Revamped)
+
+> Modernisierung von [Phase6-Nexus](https://github.com/kolkrabeofdoom/Phase6-Nexus). **Das Regelwerk bleibt unverändert** – geändert werden nur Technik, Darstellung und Fehler, bei denen der Code vom Regelwerk abwich.
 
 Eine moderne, modulare Adaption des Sci-Fi-Rundenstrategiespiels **Phase Six: NEXUS — Labyrinth** auf Basis von **React, TypeScript und Tailwind CSS**.
 
@@ -73,3 +75,13 @@ npm run build
 - **Stress**: Begegnungen mit Monstern verursachen Stresstests. Erreicht der Stress das Maximum, verfällt der Charakter in Panik (**VON GRAUEN ERFASST**) und erhält eine permanente psychologische **Eigenart** (z. B. *Paranoia*, *Jähzorn*, *Rastlosigkeit*), die Vor- und Nachteile mit sich bringt.
 - **Waffen**: Die gefundenen Waffen unterscheiden sich in ihrem Schadenspotenzial und ihrer Blutungs-Gefahr.
 - **Rüstungsschutz**: Reduziert erlittenen Schaden, kann jedoch durch Korrosion geschwächt werden.
+
+---
+
+## 🩹 Änderungsprotokoll
+
+### Bugfixes (Code wich vom Regelwerk ab)
+- **Falscher Kampfgegner:** Man kämpfte nicht gegen das Monster, in das man gelaufen war, sondern gegen das erste der verbleibenden Liste (beim letzten Monster immer gegen einen „Verseuchten Leichnam“). Jetzt wird genau das getroffene Monster zum Gegner.
+- **Rastlosigkeit:** Die Eigenart zog effektiv bis zu 4 statt 2 Lebenspunkte ab. Jetzt wie beschrieben −2 LP.
+- **Doppelte Abläufe:** Intro und Stresstest liefen im Entwicklungsmodus doppelt, der Gegnerzug wurde pro Runde zweimal eingeplant. Ursache waren Seiteneffekte (Zufallswürfe, Logs, Timer) in React-State-Updatern. Diese laufen jetzt außerhalb, der Gegnerzug wird garantiert nur einmal eingeplant.
+- **Bewegung hinter Popups:** Während Fallen-, Hilfe- oder Labyrinth-Overlay offen war, konnte man weiterlaufen und neue Begegnungen auslösen. Die Bewegung ist jetzt gesperrt, solange ein Overlay offen ist.

@@ -109,7 +109,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player.hp]);
 
+  // Verhindert, dass Intro + Stresstest unter React StrictMode doppelt laufen
+  const introDoneRef = useRef(false);
+  // Verhindert, dass ein Gegnerzug mehrfach eingeplant wird
+  const enemyTurnScheduledRef = useRef(false);
+
   useEffect(() => {
+    if (introDoneRef.current) return;
+    introDoneRef.current = true;
     addLog(`<b>${enemy.name}</b> erscheint!`, 'danger');
     addLog(enemy.intro, 'danger');
     
@@ -246,10 +253,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   }
 
   function addStress(amount: number) {
-    if (player.vonGrauenErfasst) return;
-    setPlayer((prev) => {
+    // Aktuellen Zustand lesen und Zufall/Logs/Erfolge AUSSERHALB des State-Updaters
+    // ausführen, damit nichts doppelt gewürfelt oder protokolliert wird.
+    const prev = playerRef.current;
+    if (prev.vonGrauenErfasst) return;
+    {
       const newStress = Math.min(prev.maxStress, prev.stress + amount);
-      let vonGrauenErfasst = prev.vonGrauenErfasst;
+      let vonGrauenErfasst: boolean = prev.vonGrauenErfasst;
       let eigenart = prev.eigenart;
       let schnelligkeit = prev.schnelligkeit;
       let geschick = prev.geschick;
@@ -286,15 +296,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           schutz -= 1;
         } else if (randomEigenart.name === "Rastlosigkeit") {
           maxAktionen += 1;
+          // Laut Eigenart-Beschreibung: -2 Lebenspunkte (vorher wurde doppelt abgezogen)
           maxHp -= 2;
-          if (hp > maxHp - 2) {
-            hp = maxHp - 2;
-          }
+          hp = Math.min(hp, maxHp);
         }
       }
 
-      return {
-        ...prev,
+      const changes = {
         stress: newStress,
         vonGrauenErfasst,
         eigenart,
@@ -307,7 +315,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         maxHp,
         hp,
       };
-    });
+      setPlayer((p) => ({ ...p, ...changes }));
+    }
   }
 
   // Player Actions
@@ -320,10 +329,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     const attackType = aimBonus > 0 ? 'gezielten Angriff' : 'Angriff';
     addLog(`Du startest einen ${attackType}.`, 'player');
     setAimBonus(0);
-    performPlayerAttack(diceToRoll, false);
+    performPlayerAttack(diceToRoll, false, player.aktionen - 1);
   };
 
-  const performPlayerAttack = (diceToRoll: number, isMighty: boolean) => {
+  const performPlayerAttack = (diceToRoll: number, isMighty: boolean, actionsLeft: number) => {
     setPlayerAnim('attack');
     setTimeout(() => setPlayerAnim('idle'), 400);
 
@@ -333,7 +342,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     if (enemy.ability?.type === 'passive_dodge' && random() < (enemy.ability.chance || 0)) {
       addLog(`<b>${enemy.name}</b> löst sich auf und der Angriff geht ins Leere!`, 'system');
       synth.playSound('miss');
-      checkNextAction();
+      checkNextAction(actionsLeft);
       return;
     }
 
@@ -365,29 +374,29 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         setEnemyAnim('idle');
       }, 500);
 
-      setEnemy((prev) => {
-        const nextHp = Math.max(0, prev.hp - totalDamage);
-        
-        if (nextHp > 0 && prev.ability?.type === 'on_hit' && random() < (prev.ability.chance || 0)) {
-          if (prev.ability.effect === 'corrode') {
-            addLog(`Ätzender Schleim spritzt auf deine Rüstung!`, 'danger');
-            setPlayer((p) => ({
-              ...p,
-              korrodiert: Math.max(p.korrodiert, prev.ability?.duration || 3),
-            }));
-            synth.playSound('status_inflict');
-          }
+      // Zufall & Seiteneffekte außerhalb des State-Updaters
+      const target = enemyRef.current;
+      const nextHp = Math.max(0, target.hp - totalDamage);
+      if (nextHp > 0 && target.ability?.type === 'on_hit' && random() < (target.ability.chance || 0)) {
+        if (target.ability.effect === 'corrode') {
+          addLog(`Ätzender Schleim spritzt auf deine Rüstung!`, 'danger');
+          const duration = target.ability.duration || 3;
+          setPlayer((p) => ({
+            ...p,
+            korrodiert: Math.max(p.korrodiert, duration),
+          }));
+          synth.playSound('status_inflict');
         }
+      }
 
-        return { ...prev, hp: nextHp };
-      });
+      setEnemy((prev) => ({ ...prev, hp: Math.max(0, prev.hp - totalDamage) }));
 
       addLog(`Treffer! <b>${enemy.name}</b> erleidet <b>${totalDamage}</b> Schaden.`, 'success');
     } else {
       addLog(`Der Angriff wird abgewehrt!`, 'system');
     }
 
-    checkNextAction();
+    checkNextAction(actionsLeft);
   };
 
   const handlePlayerDisarm = () => {
@@ -411,7 +420,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       addLog(`Entwaffnen gescheitert!`, 'system');
     }
 
-    checkNextAction();
+    checkNextAction(player.aktionen - 1);
   };
 
   const handlePlayerMightyAttack = () => {
@@ -421,7 +430,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     const diceToRoll =
       player.nahkampfSkill + player.waffe.schadenspotential + 3 - (player.geschockt > 0 ? player.geschockt : 0);
     addLog(`Du holst zu einem gewaltigen Schlag aus!`, 'player');
-    performPlayerAttack(diceToRoll, true);
+    performPlayerAttack(diceToRoll, true, player.aktionen - 2);
   };
 
   const handlePlayerAim = () => {
@@ -435,7 +444,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     if (!isPlayerTurn || player.aktionen <= 0 || player.isBraced) return;
     setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1, isBraced: true }));
     addLog('Du verschanzt dich! Dein Schutz ist bis zur nächsten Runde verdoppelt.', 'player');
-    checkNextAction();
+    checkNextAction(player.aktionen - 1);
   };
 
   const handleUseConsumable = () => {
@@ -455,48 +464,43 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       addLog('Ein Schuss Adrenalin! Du erhältst temporäre Lebenspunkte.', 'success');
     } else if (item.id === 'stun_grenade') {
       synth.playSound('use_stun_grenade');
-      setEnemy((prev) => {
-        let isChanneling = prev.isChanneling;
-        if (isChanneling) {
-          isChanneling = false;
-          addLog(`Das Ritual von <b>${prev.name}</b> wird unterbrochen!`, 'success');
-          if (prev.id === 'kultist') {
-            onUnlockAchievement('ritual_breaker');
-          }
+      const target = enemyRef.current;
+      if (target.isChanneling) {
+        addLog(`Das Ritual von <b>${target.name}</b> wird unterbrochen!`, 'success');
+        if (target.id === 'kultist') {
+          onUnlockAchievement('ritual_breaker');
         }
-        return {
-          ...prev,
-          isStunned: true,
-          isChanneling,
-        };
-      });
+      }
+      setEnemy((prev) => ({ ...prev, isStunned: true, isChanneling: false }));
       setPlayer((prev) => ({ ...prev, consumable: null }));
       addLog(`Ein greller Blitz! <b>${enemy.name}</b> ist für eine Runde betäubt.`, 'success');
     }
 
-    checkNextAction();
+    checkNextAction(player.aktionen - 1);
   };
 
   const handleEndTurn = () => {
     if (!isPlayerTurn) return;
     addLog(`Du beendest deine Runde.`, 'system');
-    setIsPlayerTurn(false);
-    showTurnIndicator("Gegner am Zug", "turn-enemy");
-    setTimeout(() => handleEnemyTurn(), 1500);
+    scheduleEnemyTurn(0);
   };
 
   // Checks actions left, auto-ends turn if 0
-  const checkNextAction = () => {
-    setPlayer((prev) => {
-      if (prev.hp > 0 && prev.aktionen <= 0) {
-        setTimeout(() => {
-          setIsPlayerTurn(false);
-          showTurnIndicator("Gegner am Zug", "turn-enemy");
-          setTimeout(() => handleEnemyTurn(), 1500);
-        }, 500);
-      }
-      return prev;
-    });
+  const checkNextAction = (actionsLeft: number) => {
+    if (playerRef.current.hp > 0 && actionsLeft <= 0) {
+      scheduleEnemyTurn(500);
+    }
+  };
+
+  // Plant den Gegnerzug genau einmal ein
+  const scheduleEnemyTurn = (delay: number) => {
+    if (enemyTurnScheduledRef.current) return;
+    enemyTurnScheduledRef.current = true;
+    setTimeout(() => {
+      setIsPlayerTurn(false);
+      showTurnIndicator("Gegner am Zug", "turn-enemy");
+      setTimeout(() => handleEnemyTurn(), 1500);
+    }, delay);
   };
 
   // Enemy Turn Implementation
@@ -689,7 +693,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         setPlayerAnim('idle');
       }, 500);
 
-      setPlayer((prev) => {
+      // Zustand lesen, Zufall/Logs/Sounds außerhalb des State-Updaters ausführen
+      {
+        const prev = playerRef.current;
         let remainingDamage = totalDamage;
         let boostHp = prev.boostHp;
         let hp = prev.hp;
@@ -731,15 +737,15 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           addLog(`Du bist nun <b>${status.type.toUpperCase()}!</b>`, 'danger');
         }
 
-        return {
-          ...prev,
+        setPlayer((p) => ({
+          ...p,
           hp,
           boostHp,
           blutend,
           geschockt,
           korrodiert,
-        };
-      });
+        }));
+      }
 
       addLog(`Du erleidest <b>${totalDamage}</b> Schaden.`, 'danger');
 
@@ -762,6 +768,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   };
 
   const startPlayerTurn = () => {
+    enemyTurnScheduledRef.current = false;
     showTurnIndicator("Dein Zug", "turn-player");
     setAimBonus(0);
 
