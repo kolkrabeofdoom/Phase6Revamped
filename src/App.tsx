@@ -33,6 +33,7 @@ import { AchievementsOverlay } from './components/Overlays/AchievementsOverlay';
 import { LogOverlay } from './components/Overlays/LogOverlay';
 import { TrapOverlay } from './components/Overlays/TrapOverlay';
 import { LabyrinthShiftOverlay } from './components/Overlays/LabyrinthShiftOverlay';
+import { SettingsOverlay } from './components/Overlays/SettingsOverlay';
 
 interface AppProps {
   /** Startet eine neue Inkarnation (neuer Lauf, ohne die Seite neu zu laden). */
@@ -45,7 +46,7 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
 
   // Navigation & screens
   const [mode, setMode] = useState<GameMode>('menu');
-  const [activeOverlay, setActiveOverlay] = useState<'help' | 'stats' | 'killList' | 'achievements' | 'log' | null>(null);
+  const [activeOverlay, setActiveOverlay] = useState<'help' | 'stats' | 'killList' | 'achievements' | 'log' | 'settings' | null>(null);
   
   // Game states
   const [level, setLevel] = useState(1);
@@ -108,6 +109,11 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
   });
 
   const synth = SynthSystem.getInstance();
+
+  // Gespeicherte Lautstärken anwenden
+  useEffect(() => {
+    synth.setVolumes({ music: save.settings.musicVolume, sfx: save.settings.sfxVolume });
+  }, [save, synth]);
 
   // Sync music and audio settings
   useEffect(() => {
@@ -484,6 +490,7 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
           soundOn={soundOn}
           onToggleSound={handleToggleSound}
           onOpenHelp={() => setActiveOverlay('help')}
+          onOpenSettings={() => setActiveOverlay('settings')}
           onCombatEnd={handleCombatEnd}
           onUnlockAchievement={unlockAchievement}
         />
@@ -500,6 +507,9 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
       )}
 
       {/* Overlays */}
+      {activeOverlay === 'settings' && (
+        <SettingsOverlay soundOn={soundOn} onToggleSound={handleToggleSound} onClose={() => setActiveOverlay(null)} />
+      )}
       {activeOverlay === 'help' && (
         <HelpOverlay onClose={() => setActiveOverlay(null)} />
       )}

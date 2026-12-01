@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type { Player, MazeCell, EnemyTemplate } from '../types/game';
 import { SoundToggle } from './SoundToggle';
 
@@ -13,7 +13,7 @@ interface ExplorationViewProps {
   journalEntries: { x: number; y: number; id: number; title: string; text: string }[];
   soundOn: boolean;
   onToggleSound: () => void;
-  onOpenOverlay: (overlay: 'help' | 'stats' | 'killList' | 'achievements' | 'log') => void;
+  onOpenOverlay: (overlay: 'help' | 'stats' | 'killList' | 'achievements' | 'log' | 'settings') => void;
   onMove: (key: string) => void;
   incarnationCount: number;
 }
@@ -66,6 +66,33 @@ const getOutline = (data: EnemyTemplate, color: string): HTMLCanvasElement | nul
   outlineCache.set(key, c);
   return c;
 };
+
+interface DPadButtonProps {
+  dir: string;
+  label: string;
+  onPress: (dir: string) => void;
+  onRelease: () => void;
+  children: React.ReactNode;
+}
+
+/** Steuerkreuz-Taste: reagiert sofort beim Berühren (nicht erst beim Loslassen). */
+const DPadButton: React.FC<DPadButtonProps> = ({ dir, label, onPress, onRelease, children }) => (
+  <button
+    className="d-pad-btn"
+    aria-label={label}
+    onPointerDown={(e) => {
+      e.preventDefault();
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      onPress(dir);
+    }}
+    onPointerUp={onRelease}
+    onPointerCancel={onRelease}
+    onLostPointerCapture={onRelease}
+    onContextMenu={(e) => e.preventDefault()}
+  >
+    {children}
+  </button>
+);
 
 export const ExplorationView: React.FC<ExplorationViewProps> = ({
   player,
@@ -323,16 +350,77 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
     };
   }, [onMove]);
 
+  // --- Touch-Steuerung --------------------------------------------------------
+  // Gedrückt halten wiederholt den Schritt: sofort, dann nach 260 ms alle 150 ms.
+  const onMoveRef = useRef(onMove);
+  useEffect(() => {
+    onMoveRef.current = onMove;
+  }, [onMove]);
+  const repeatRef = useRef<{ dir: string | null; timer: ReturnType<typeof setTimeout> | null }>({ dir: null, timer: null });
+
+  const stopRepeat = useCallback(() => {
+    if (repeatRef.current.timer) clearTimeout(repeatRef.current.timer);
+    repeatRef.current = { dir: null, timer: null };
+  }, []);
+
+  const startRepeat = useCallback((dir: string) => {
+    if (repeatRef.current.dir === dir) return;
+    stopRepeat();
+    const tick = (delay: number) => {
+      repeatRef.current.timer = setTimeout(() => {
+        onMoveRef.current(dir);
+        tick(150);
+      }, delay);
+    };
+    repeatRef.current.dir = dir;
+    onMoveRef.current(dir);
+    tick(260);
+  }, [stopRepeat]);
+
+  useEffect(() => stopRepeat, [stopRepeat]);
+
+  // Virtueller Joystick: Finger auf die Karte, in eine Richtung ziehen und halten
+  const joyRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const JOY_DEADZONE = 24;
+  const onJoyDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    joyRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+  };
+  const onJoyMove = (e: React.PointerEvent) => {
+    const j = joyRef.current;
+    if (!j || j.id !== e.pointerId) return;
+    const dx = e.clientX - j.x;
+    const dy = e.clientY - j.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < JOY_DEADZONE) {
+      stopRepeat();
+      return;
+    }
+    startRepeat(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : dy > 0 ? 'ArrowDown' : 'ArrowUp');
+  };
+  const onJoyEnd = (e: React.PointerEvent) => {
+    if (joyRef.current?.id !== e.pointerId) return;
+    joyRef.current = null;
+    stopRepeat();
+  };
+
   return (
     <div className="relative w-screen h-screen overflow-hidden text-gray-200">
-      <canvas ref={canvasRef} className="fixed top-0 left-0 w-full h-full z-1 bg-[#111827]" />
+      <canvas
+        ref={canvasRef}
+        className="fixed top-0 left-0 w-full h-full z-1 bg-[#111827] touch-none"
+        onPointerDown={onJoyDown}
+        onPointerMove={onJoyMove}
+        onPointerUp={onJoyEnd}
+        onPointerCancel={onJoyEnd}
+      />
 
       {/* Top Bar Navigation */}
       <div className="fixed top-4 left-4 right-4 z-10 flex justify-between items-start pointer-events-none">
         {/* Fill left space to align elements */}
-        <div className="w-16 h-10 pointer-events-auto" />
-        
-        <div className="flex flex-col items-center select-none">
+        <div className="hidden sm:block w-16 h-10" />
+
+        <div className="hidden sm:flex flex-col items-center select-none">
           <svg className="w-16 h-16" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
             <path d="M50 10 L90 50 L50 90 L10 50 Z" stroke="#9575cd" strokeWidth="3" fill="none" style={{ filter: 'drop-shadow(0 0 2px #512da8)' }} />
             <circle cx="50" cy="50" r="25" stroke="#9575cd" strokeWidth="3" fill="none" />
@@ -344,7 +432,7 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
           </div>
         </div>
 
-        <div className="flex gap-2 pointer-events-auto">
+        <div className="flex gap-2 pointer-events-auto ml-auto sm:ml-0">
           <button
             onClick={() => onOpenOverlay('achievements')}
             className="sound-toggle-btn border-[#facc15]"
@@ -397,59 +485,52 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
           </button>
+          <button
+            onClick={() => onOpenOverlay('settings')}
+            className="sound-toggle-btn border-cyan-400"
+            title="Einstellungen (Lautstärke)"
+            aria-label="Einstellungen"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-cyan-300" aria-hidden="true">
+              <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+              <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+              <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
+            </svg>
+          </button>
           <SoundToggle soundOn={soundOn} onToggle={onToggleSound} />
         </div>
       </div>
 
-      {/* D-Pad controls for touch devices */}
-      <div className="fixed bottom-4 left-4 z-20 grid grid-cols-3 gap-2 w-32 md:hidden">
+      {/* Steuerkreuz für Touch-Geräte: gedrückt halten = weiterlaufen */}
+      <div className="touch-only fixed left-1/2 -translate-x-1/2 z-20 grid-cols-3 gap-2 dpad" role="group" aria-label="Steuerkreuz">
         <div />
-        <button
-          onClick={() => onMove('ArrowUp')}
-          className="d-pad-btn"
-        >
-          ▲
-        </button>
+        <DPadButton dir="ArrowUp" label="Hoch" onPress={startRepeat} onRelease={stopRepeat}>▲</DPadButton>
         <div />
-        <button
-          onClick={() => onMove('ArrowLeft')}
-          className="d-pad-btn"
-        >
-          ◄
-        </button>
+        <DPadButton dir="ArrowLeft" label="Links" onPress={startRepeat} onRelease={stopRepeat}>◄</DPadButton>
         <div />
-        <button
-          onClick={() => onMove('ArrowRight')}
-          className="d-pad-btn"
-        >
-          ►
-        </button>
+        <DPadButton dir="ArrowRight" label="Rechts" onPress={startRepeat} onRelease={stopRepeat}>►</DPadButton>
         <div />
-        <button
-          onClick={() => onMove('ArrowDown')}
-          className="d-pad-btn"
-        >
-          ▼
-        </button>
+        <DPadButton dir="ArrowDown" label="Runter" onPress={startRepeat} onRelease={stopRepeat}>▼</DPadButton>
         <div />
       </div>
 
       {/* Bottom HUD bar */}
       <div
         id="exploration-ui"
-        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-10 bg-gray-900/90 text-gray-300 px-6 py-4 border-4 border-cyan-700 select-none max-w-[95vw] w-full md:w-auto"
+        className="fixed top-[4.25rem] md:top-auto md:bottom-5 left-1/2 -translate-x-1/2 z-10 bg-gray-900/90 text-gray-300 px-3 py-2 md:px-6 md:py-4 border-4 border-cyan-700 select-none max-w-[95vw] w-full md:w-auto"
         style={{
           boxShadow: 'inset 0 0 0 4px #1f2937, inset 0 0 0 8px #22d3ee',
         }}
       >
-        <div className="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-xs sm:text-sm font-tech">
+        <div className="flex flex-wrap justify-center items-center gap-x-4 md:gap-x-6 gap-y-1 md:gap-y-2 text-xs sm:text-sm font-tech">
           <div>
             <span className="text-gray-400">EBENE: </span>
-            <span className="text-lg text-cyan-400 font-bold">{level}</span>
+            <span className="text-base md:text-lg text-cyan-400 font-bold">{level}</span>
           </div>
           <div>
             <span className="text-gray-400">LEBEN: </span>
-            <span className="text-lg text-blue-400 font-bold">
+            <span className="text-base md:text-lg text-blue-400 font-bold">
               {player.hp}/{player.maxHp}
               {player.boostHp > 0 && (
                 <span className="text-green-400"> (+{player.boostHp})</span>
@@ -458,23 +539,23 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
           </div>
           <div>
             <span className="text-gray-400">STRESS: </span>
-            <span className="text-lg text-purple-400 font-bold">
+            <span className="text-base md:text-lg text-purple-400 font-bold">
               {player.stress}/{player.maxStress}
             </span>
           </div>
           <div>
             <span className="text-gray-400">WAFFE: </span>
-            <span className="text-lg text-yellow-400 font-bold">{player.waffe.name}</span>
+            <span className="text-base md:text-lg text-yellow-400 font-bold">{player.waffe.name}</span>
           </div>
           <div>
             <span className="text-gray-400">ITEM: </span>
-            <span className="text-lg text-yellow-400 font-bold">
+            <span className="text-base md:text-lg text-yellow-400 font-bold">
               {player.consumable ? player.consumable.name : '---'}
             </span>
           </div>
           <div>
             <span className="text-gray-400">INKARNATION: </span>
-            <span className="text-lg text-purple-300 font-bold">{incarnationCount}</span>
+            <span className="text-base md:text-lg text-purple-300 font-bold">{incarnationCount}</span>
           </div>
           <div>
             <span className="text-gray-400 text-red-400 font-bold">

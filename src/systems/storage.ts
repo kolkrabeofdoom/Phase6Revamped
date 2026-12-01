@@ -33,7 +33,16 @@ export interface SaveData {
   defeatedEnemyTypes: string[];
   /** Kampfprotokoll-Archiv, neueste zuerst, max. 200 Einträge. */
   combatLog: LogEntry[];
+  /** Einstellungen (Lautstärken 0…1). */
+  settings: Settings;
 }
+
+export interface Settings {
+  musicVolume: number;
+  sfxVolume: number;
+}
+
+export const defaultSettings = (): Settings => ({ musicVolume: 1, sfxVolume: 1 });
 
 export const emptySave = (): SaveData => ({
   version: SAVE_VERSION,
@@ -42,6 +51,7 @@ export const emptySave = (): SaveData => ({
   achievements: [],
   defeatedEnemyTypes: [],
   combatLog: [],
+  settings: defaultSettings(),
 });
 
 /** Minimal-Schnittstelle von localStorage – austauschbar für Tests. */
@@ -104,6 +114,15 @@ const toLog = (v: unknown): LogEntry[] =>
         .slice(0, MAX_COMBAT_LOG)
     : [];
 
+const toVolume = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
+
+const toSettings = (v: unknown): Settings => {
+  const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const d = defaultSettings();
+  return { musicVolume: toVolume(r.musicVolume, d.musicVolume), sfxVolume: toVolume(r.sfxVolume, d.sfxVolume) };
+};
+
 export const sanitizeSave = (raw: unknown): SaveData => {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return {
@@ -113,6 +132,7 @@ export const sanitizeSave = (raw: unknown): SaveData => {
     achievements: toIdList(r.achievements),
     defeatedEnemyTypes: toIdList(r.defeatedEnemyTypes),
     combatLog: toLog(r.combatLog),
+    settings: toSettings(r.settings),
   };
 };
 
@@ -186,3 +206,5 @@ export const recordDefeatedEnemyType = (id: string): number =>
 /** Tod: neue Inkarnation, LP-Bonus = Kills dieses Laufs (ersetzt den alten Bonus). */
 export const recordDeath = (killsThisRun: number): void =>
   void updateSave((s) => ({ ...s, incarnations: s.incarnations + 1, killBonus: killsThisRun }));
+
+export const saveSettings = (settings: Settings): void => void updateSave((s) => ({ ...s, settings }));

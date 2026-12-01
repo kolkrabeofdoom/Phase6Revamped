@@ -3,6 +3,10 @@ export class SynthSystem {
 
   private audioCtx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  /** Getrennte Kanäle: Musik (inkl. Percussion) und Effekte, beide hängen am Master. */
+  private musicBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private volumes = { music: 1, sfx: 1 };
   private whiteNoiseBuffer: AudioBuffer | null = null;
   private soundEnabled: boolean = false;
 
@@ -37,6 +41,11 @@ export class SynthSystem {
       // Stumm, bis der Spieler den Ton ausdrücklich einschaltet (passt zur Anzeige)
       this.masterGain.gain.value = 0;
       this.masterGain.connect(this.audioCtx.destination);
+      this.musicBus = this.audioCtx.createGain();
+      this.sfxBus = this.audioCtx.createGain();
+      this.musicBus.connect(this.masterGain);
+      this.sfxBus.connect(this.masterGain);
+      this.applyVolumes();
 
       // Create white noise buffer
       const bufferSize = this.audioCtx.sampleRate * 1.0;
@@ -49,6 +58,26 @@ export class SynthSystem {
     } catch (e) {
       console.error("Web Audio API is not supported in this browser:", e);
     }
+  }
+
+  /** Lautstärke 0…1 je Kanal. Hörgerecht: Regler-Stellung wird quadratisch auf den Pegel abgebildet. */
+  public setVolumes(v: { music?: number; sfx?: number }): void {
+    const clamp = (x: number) => Math.min(1, Math.max(0, x));
+    if (v.music !== undefined) this.volumes.music = clamp(v.music);
+    if (v.sfx !== undefined) this.volumes.sfx = clamp(v.sfx);
+    this.applyVolumes();
+  }
+
+  public getVolumes(): { music: number; sfx: number } {
+    return { ...this.volumes };
+  }
+
+  private applyVolumes(): void {
+    if (!this.audioCtx || !this.musicBus || !this.sfxBus) return;
+    const now = this.audioCtx.currentTime;
+    // kurze Rampe gegen Knacken beim Ziehen des Reglers
+    this.musicBus.gain.setTargetAtTime(this.volumes.music ** 2, now, 0.02);
+    this.sfxBus.gain.setTargetAtTime(this.volumes.sfx ** 2, now, 0.02);
   }
 
   public isEnabled(): boolean {
@@ -192,7 +221,7 @@ export class SynthSystem {
       noiseGain.gain.linearRampToValueAtTime(useNoise.vol, startTime + useNoise.dur * 0.1);
       noiseGain.gain.exponentialRampToValueAtTime(0.0001, startTime + useNoise.dur);
 
-      noiseSource.connect(filter).connect(noiseGain).connect(this.masterGain);
+      noiseSource.connect(filter).connect(noiseGain).connect(this.sfxBus ?? this.masterGain);
       noiseSource.start(startTime);
       noiseSource.stop(startTime + useNoise.dur);
     }
@@ -209,7 +238,7 @@ export class SynthSystem {
         gain.gain.setValueAtTime(gainValue, noteStartTime);
         gain.gain.exponentialRampToValueAtTime(0.0001, noteStartTime + note.dur);
 
-        osc.connect(gain).connect(this.masterGain);
+        osc.connect(gain).connect(this.sfxBus ?? this.masterGain);
         osc.start(noteStartTime);
         osc.stop(noteStartTime + note.dur);
         if (!useNoise) {
@@ -268,8 +297,8 @@ export class SynthSystem {
       bassGain.gain.value = 0.008;
       this.musicState.leadGain.gain.value = 0.006;
 
-      this.musicState.bassOsc.connect(bassGain).connect(this.masterGain);
-      this.musicState.leadOsc.connect(this.musicState.leadGain).connect(this.masterGain);
+      this.musicState.bassOsc.connect(bassGain).connect(this.musicBus ?? this.masterGain);
+      this.musicState.leadOsc.connect(this.musicState.leadGain).connect(this.musicBus ?? this.masterGain);
 
       this.musicState.bassOsc.start();
       this.musicState.leadOsc.start();
@@ -342,7 +371,7 @@ export class SynthSystem {
     noiseGain.gain.setValueAtTime(volume, t);
     noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
 
-    noiseSource.connect(noiseGain).connect(this.masterGain);
+    noiseSource.connect(noiseGain).connect(this.musicBus ?? this.masterGain);
     noiseSource.start(t);
     noiseSource.stop(t + duration);
   }

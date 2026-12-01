@@ -32,6 +32,7 @@ interface CombatScreenProps {
   soundOn: boolean;
   onToggleSound: () => void;
   onOpenHelp: () => void;
+  onOpenSettings?: () => void;
   onCombatEnd: (result: 'win' | 'lose', finalPlayer: Player, defeatedEnemy: EnemyTemplate | null) => void;
   onUnlockAchievement: (id: string) => void;
 }
@@ -49,7 +50,7 @@ interface ActionButtonProps {
 const ActionButton: React.FC<ActionButtonProps> = ({ hotkey, label, hint, onClick, disabled, title }) => (
   <button
     onClick={onClick}
-    className="action-btn flex flex-col items-center leading-tight"
+    className="action-btn flex flex-col items-center justify-center leading-tight w-full sm:w-auto"
     disabled={disabled}
     title={title}
     aria-keyshortcuts={hotkey === '␣' ? 'Space Enter' : hotkey}
@@ -83,6 +84,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   soundOn,
   onToggleSound,
   onOpenHelp,
+  onOpenSettings,
   onCombatEnd,
   onUnlockAchievement,
 }) => {
@@ -253,6 +255,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]')) return;
+      // Solange ein Fenster (Hilfe, Einstellungen) offen ist, keine Kampfaktionen per Taste
+      if (document.querySelector('.overlay-content')) return;
       const s = combatRef.current;
       const key = e.key.toLowerCase();
       if (s.phase === 'reaction') {
@@ -310,16 +314,16 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         );
       })}
 
-      <header className="text-center mb-4 sm:mb-6 relative select-none">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-cyan-400 tracking-wider font-tech">
+      <header className="text-center mb-3 sm:mb-6 relative select-none grid grid-cols-[1fr_auto] items-center gap-x-2 md:block">
+        <h1 className="text-left md:text-center text-2xl sm:text-3xl md:text-4xl font-bold text-cyan-400 tracking-wider font-tech">
           KAMPFMODUS
         </h1>
-        <div className="flex justify-center items-center gap-4 mt-2">
+        <div className="col-span-2 flex justify-start md:justify-center items-center gap-4 mt-1 md:mt-2">
           <p className="text-cyan-400 text-base sm:text-lg font-tech">
             MONSTER ÜBRIG: {monstersLeft}
           </p>
         </div>
-        <div className="absolute top-0 right-0 flex gap-2">
+        <div className="col-start-2 row-start-1 flex justify-end gap-2 md:absolute md:top-0 md:right-0">
           <button
             onClick={onOpenHelp}
             className="sound-toggle-btn border-cyan-400"
@@ -331,6 +335,16 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
           </button>
+          {onOpenSettings && (
+            <button onClick={onOpenSettings} className="sound-toggle-btn border-cyan-400" title="Einstellungen (Lautstärke)" aria-label="Einstellungen">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-cyan-300" aria-hidden="true">
+              <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+              <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+              <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
+            </svg>
+            </button>
+          )}
           <SoundToggle soundOn={soundOn} onToggle={onToggleSound} />
         </div>
       </header>
@@ -567,7 +581,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
 
           {/* Actions panel */}
-          <div className="pixel-border p-3 sm:p-4 mb-4 sm:mb-6">
+          <div className="pixel-border p-3 sm:p-4 mb-4 sm:mb-6 combat-actions">
             <h3 className="text-center font-bold mb-1 font-tech text-white">
               {isReacting ? 'REAGIEREN' : 'AKTIONEN WÄHLEN'}
             </h3>
@@ -578,7 +592,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             )}
             {!isReacting && <div className="mb-2" />}
 
-            <div className="flex flex-wrap gap-2 sm:gap-4 justify-center">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-4 sm:justify-center">
               {isReacting && preview.reaction ? (
                 <>
                   <ActionButton

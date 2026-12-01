@@ -9,6 +9,7 @@ import {
   SAVE_KEY,
   setStore,
   unlockAchievementIds,
+  saveSettings,
   type KeyValueStore,
 } from '../src/systems/storage';
 
@@ -73,5 +74,13 @@ describe('Spielstand', () => {
     const log = loadSave().combatLog;
     expect(log).toHaveLength(MAX_COMBAT_LOG);
     expect(log[0].message).toBe(`m${(MAX_COMBAT_LOG + 4) % 60}`);
+  });
+
+  it('Einstellungen: Standard 100 %, werden gespeichert und auf 0…1 begrenzt', () => {
+    expect(loadSave().settings).toEqual({ musicVolume: 1, sfxVolume: 1 });
+    saveSettings({ musicVolume: 0.7, sfxVolume: 0.25 });
+    expect(loadSave().settings).toEqual({ musicVolume: 0.7, sfxVolume: 0.25 });
+    data.set(SAVE_KEY, JSON.stringify({ settings: { musicVolume: 7, sfxVolume: 'laut' } }));
+    expect(loadSave().settings).toEqual({ musicVolume: 1, sfxVolume: 1 });
   });
 });

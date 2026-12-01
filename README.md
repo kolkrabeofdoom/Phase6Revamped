@@ -28,6 +28,9 @@ Dieses Projekt migriert das ursprüngliche Single-File-HTML5-Spiel in eine saube
 
 ### Erkundungsmodus:
 - **Bewegung**: `Pfeiltasten` oder VIM-Keys (`H` / `J` / `K` / `L`)
+- **Handy/Tablet**: Steuerkreuz unten (gedrückt halten = weiterlaufen) oder Finger auf die Karte legen und in eine
+  Richtung ziehen (virtueller Joystick)
+- **Lautstärke**: Regler-Symbol neben dem Lautsprecher – Musik und Effekte getrennt, wird gespeichert
 - **Tagebuch / Status / Hilfe**: Klicke auf die Schaltflächen im HUD, um die Overlays zu öffnen.
 
 ### Kampfmodus:
@@ -191,3 +194,16 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   aus, der Ausgang reagierte aber nicht – man musste ihn erneut betreten. Fallen meiden jetzt Start- und Ausgangsfeld.
 - Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 19 von 500 Seeds mit einer Falle auf
   dem Ausgang; alle anderen Seeds und alle 600 eingefrorenen Kämpfe sind unverändert.
+
+### Lautstärke & Handy-Bedienung
+- **Getrennte Lautstärke** für Musik und Effekte (eigene Audio-Kanäle im Synthesizer, hörgerechte Kennlinie,
+  sanfte Übergänge ohne Knacken). Einstellungsfenster in Erkundung und Kampf; Werte werden im Spielstand gespeichert.
+- **Handy-Layout:** Statusleiste oben statt unter dem Steuerkreuz, Logo auf schmalen Bildschirmen ausgeblendet,
+  Symbolknöpfe 44 px.
+- **Steuerkreuz:** 64-px-Tasten unten mittig, reagieren sofort beim Berühren, gedrückt halten läuft weiter
+  (nach 260 ms alle 150 ms); berücksichtigt Gestenleiste/Home-Indikator. Sichtbar auf allen Touch-Geräten, auch
+  auf Tablets im Querformat.
+- **Virtueller Joystick:** Finger auf die Karte, ziehen und halten (Totzone 24 px); die Seite scrollt dabei nicht.
+- **Kampf am Handy:** Kopfzeile kompakt, Aktionen im Zwei-Spalten-Raster, Tastenhinweise auf Touch-Geräten
+  ausgeblendet; auf ausreichend hohen Bildschirmen bleibt der Aktionsbereich beim Scrollen unten erreichbar.
+- Kampftasten 1–6 lösen nicht mehr aus, während Hilfe oder Einstellungen geöffnet sind.
