@@ -91,6 +91,35 @@ gleicher Lauf. Ohne Parameter wird ein zufälliger Seed gewählt.
 
 ---
 
+## 🐳 Selbst hosten mit Docker (optional)
+
+Das Spiel läuft weiterhin einfach im Browser. Wer es auf dem eigenen Server, NAS oder Raspberry Pi bereitstellen
+möchte, kann das Docker-Image nutzen: Ein schlanker nginx (ohne Root-Rechte) liefert das fertige Spiel aus – ohne
+Node, ohne externe Server. Nach dem ersten Aufruf ist es auch dort offline spielbar und installierbar.
+
+**Selbst bauen:**
+```bash
+docker compose up -d          # → http://localhost:8080
+```
+
+**Fertiges Image** (wird bei jedem Push auf `main` für amd64 und arm64 gebaut, getestet und veröffentlicht):
+```bash
+docker login ghcr.io          # Repo ist privat → GitHub-Token mit read:packages
+docker run -d --name phase6 -p 8080:8080 \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  ghcr.io/kolkrabeofdoom/phase6revamped:latest
+```
+
+- **Gehärtet:** schreibgeschütztes Dateisystem, keine Linux-Capabilities, kein Root, Healthcheck unter `/healthz`.
+- **Sicherheits-Header:** strenge Content-Security-Policy (nur eigene Quellen), `nosniff`, kein Referrer,
+  keine Kamera/Mikrofon/Standort.
+- **Caching:** gehashte Dateien ein Jahr, Service Worker/Manifest/Startseite immer frisch – Updates kommen sofort an.
+- **HTTPS:** Für Installation als App und Service Worker braucht es HTTPS (außer auf `localhost`). Hinter einem
+  vorhandenen Reverse Proxy (Caddy, Traefik, nginx Proxy Manager …) einfach auf Port 8080 weiterleiten.
+- Konfiguration: `Dockerfile`, `docker/nginx.conf`, `docker/security-headers.inc`, `docker-compose.yml`.
+
+---
+
 ## 🧠 Spielmechanik & Werte
 
 - **Stress**: Begegnungen mit Monstern verursachen Stresstests. Erreicht der Stress das Maximum, verfällt der Charakter in Panik (**VON GRAUEN ERFASST**) und erhält eine permanente psychologische **Eigenart** (z. B. *Paranoia*, *Jähzorn*, *Rastlosigkeit*), die Vor- und Nachteile mit sich bringt.
@@ -207,3 +236,9 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
 - **Kampf am Handy:** Kopfzeile kompakt, Aktionen im Zwei-Spalten-Raster, Tastenhinweise auf Touch-Geräten
   ausgeblendet; auf ausreichend hohen Bildschirmen bleibt der Aktionsbereich beim Scrollen unten erreichbar.
 - Kampftasten 1–6 lösen nicht mehr aus, während Hilfe oder Einstellungen geöffnet sind.
+
+### Docker
+- Optionales Docker-Image (mehrstufig: Node baut, nginx-unprivileged liefert aus), `docker-compose.yml` mit
+  Härtung, GitHub-Workflow baut für amd64/arm64, prüft den Container per Rauchtest und veröffentlicht nach ghcr.io.
+- nginx-Konfiguration lokal mit echtem nginx geprüft: Spiel inkl. Kampf, Service Worker und Offline-Start laufen
+  unter der strengen Content-Security-Policy ohne eine einzige Verletzung.

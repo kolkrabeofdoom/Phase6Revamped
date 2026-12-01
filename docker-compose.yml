@@ -1,0 +1,19 @@
+# Phase Six: NEXUS – selbst gehostet
+#   docker compose up -d   →   http://localhost:8080
+services:
+  phase6:
+    build: .
+    # Alternativ das fertige Image aus der GitHub Container Registry:
+    # image: ghcr.io/kolkrabeofdoom/phase6revamped:latest
+    container_name: phase6
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    # Härtung: schreibgeschützt, keine Zusatzrechte
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

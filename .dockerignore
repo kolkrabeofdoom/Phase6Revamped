@@ -1,0 +1,9 @@
+node_modules
+dist
+.git
+.github
+*.log
+coverage
+.vscode
+.idea
+tests/__golden__
