@@ -280,3 +280,14 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
 - Golden Master der kompletten Läufe neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 140 von 150
   Läufen, in denen einer der beiden Fälle vorkam; die übrigen 10 Läufe, alle 600 eingefrorenen Einzelkämpfe und die
   500 Regel-Seeds sind unverändert.
+
+### Erfolgseinblendung & Konami-Code
+- **Erfolgseinblendung:** Freigeschaltete Erfolge erscheinen oben als Karte mit Symbol, Name und Beschreibung
+  (knapp 4 Sekunden, Antippen schließt sofort). Mehrere Erfolge kurz nacheinander werden nacheinander gezeigt;
+  Screenreader lesen sie vor. Vorher gab es nur einen Ton.
+- **Konami-Code** (↑ ↑ ↓ ↓ ← → ← → B A) auf dem Titelbildschirm – die Cheat-Variante ohne Tastatur:
+  am Handy acht Mal wischen, dann zwei Mal tippen; mit Tastatur Pfeiltasten, B, A. Der Lauf beginnt unverwundbar
+  (gleiche Wirkung wie IDDQD), es gibt denselben Erfolg „DOOMed“ (Beschreibung angepasst). IDDQD schaltet es
+  später wieder aus.
+- Titelbildschirm startet jetzt auch per **Enter/Leertaste**; der Ton-Knopf startet das Spiel nicht mehr mit.
+- Ohne Cheat ändert sich nichts: Alle Golden-Master-Dateien sind unverändert.

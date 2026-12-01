@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { SoundToggle } from './SoundToggle';
+import { createSequenceMatcher, KONAMI_CODE, tokenForKey, tokenForSwipe } from '../utils/cheats';
 
 interface IntroScreenProps {
   soundOn: boolean;
   onToggleSound: () => void;
-  onStart: () => void;
+  /** `konami`: Lauf mit Konami-Code starten (unverwundbar). */
+  onStart: (konami?: boolean) => void;
 }
+
+const DIRECTIONS = 8; // ↑ ↑ ↓ ↓ ← → ← → – danach B und A
 
 export const IntroScreen: React.FC<IntroScreenProps> = ({
   soundOn,
@@ -13,12 +17,63 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   onStart,
 }) => {
   const logoText = "PHASE SIX";
+  const matcher = useRef(createSequenceMatcher(KONAMI_CODE));
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const onStartRef = useRef(onStart);
+  useEffect(() => {
+    onStartRef.current = onStart;
+  }, [onStart]);
+
+  // Tastatur: Enter/Leertaste starten, Pfeile + B + A ergeben den Konami-Code
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('button')) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onStartRef.current(false);
+        return;
+      }
+      const token = tokenForKey(e.key);
+      if (!token) return;
+      e.preventDefault();
+      if (matcher.current.push(token)) onStartRef.current(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Zeiger (Finger/Maus): Wischen = Richtung, Tippen = Start bzw. B und A nach den 8 Richtungen
+  const isOnButton = (e: React.PointerEvent) => !!(e.target as HTMLElement).closest('button');
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (isOnButton(e)) return;
+    pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const p = pointer.current;
+    pointer.current = null;
+    if (!p || p.id !== e.pointerId || isOnButton(e)) return;
+    const swipe = tokenForSwipe(e.clientX - p.x, e.clientY - p.y);
+    if (swipe) {
+      matcher.current.push(swipe);
+      return;
+    }
+    const progress = matcher.current.progress();
+    if (progress >= DIRECTIONS) {
+      if (matcher.current.push(progress === DIRECTIONS ? 'b' : 'a')) onStartRef.current(true);
+      return;
+    }
+    onStartRef.current(false);
+  };
 
   return (
     <div
       id="intro-screen"
-      onClick={onStart}
-      className="fixed inset-0 w-screen h-screen bg-[radial-gradient(circle,_#1a0f24_0%,_#000000_100%)] text-[#a39ead] flex flex-col items-center justify-center z-[1000] cursor-pointer overflow-hidden font-serif"
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (pointer.current = null)}
+      role="button"
+      aria-label="Spiel starten"
+      className="touch-none fixed inset-0 w-screen h-screen bg-[radial-gradient(circle,_#1a0f24_0%,_#000000_100%)] text-[#a39ead] flex flex-col items-center justify-center z-[1000] cursor-pointer overflow-hidden font-serif"
     >
       <div id="raster-bars"></div>
       
@@ -53,7 +108,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         id="intro-prompt"
         className="absolute bottom-[15%] text-base text-[#71698a] tracking-[0.1rem] opacity-0 z-10 font-tech"
       >
-        KLICKEN UM DEN ABGRUND ZU BETRETEN
+        KLICKEN ODER ENTER, UM DEN ABGRUND ZU BETRETEN
       </p>
     </div>
   );

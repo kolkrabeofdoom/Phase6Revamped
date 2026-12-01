@@ -11,6 +11,7 @@ import {
   revealTrap,
   startRun,
   toggleGodMode,
+  activateKonami,
   CHEAT_CODE,
   type ExplorationEvent,
   type ExplorationNext,
@@ -35,6 +36,7 @@ import { LogOverlay } from './components/Overlays/LogOverlay';
 import { TrapOverlay } from './components/Overlays/TrapOverlay';
 import { LabyrinthShiftOverlay } from './components/Overlays/LabyrinthShiftOverlay';
 import { SettingsOverlay } from './components/Overlays/SettingsOverlay';
+import { AchievementToast } from './components/AchievementToast';
 
 interface AppProps {
   /** Startet eine neue Inkarnation (neuer Lauf, ohne die Seite neu zu laden). */
@@ -114,6 +116,9 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
     });
     return base;
   });
+  // Warteschlange für die Erfolgseinblendung
+  const [toastQueue, setToastQueue] = useState<Achievement[]>([]);
+  const dropToast = useCallback(() => setToastQueue((q) => q.slice(1)), []);
   const achievementsRef = useRef(achievements);
   useEffect(() => {
     achievementsRef.current = achievements;
@@ -157,6 +162,7 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
     achievementsRef.current = { ...current, [id]: { ...current[id], unlocked: true } };
     setAchievements(achievementsRef.current);
     unlockAchievementIds([id]);
+    setToastQueue((q) => [...q, achievementsRef.current[id]]);
     synth.playSound('loot');
   }, [synth]);
 
@@ -208,9 +214,11 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
     setSoundOn(nextState);
   };
 
-  const handleStartGame = () => {
+  const handleStartGame = (konami = false) => {
+    if (runRef.current.started) return;
     synth.playSound('laugh');
     dispatch(startRun);
+    if (konami) dispatch(activateKonami);
   };
 
   const handlePlayerMove = (key: string) => {
@@ -371,6 +379,8 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
           onContinue={() => dispatch(dismiss)}
         />
       )}
+
+      <AchievementToast queue={toastQueue} onShown={dropToast} />
 
       {/* Ambient Text Overlay */}
       {ambientText && (

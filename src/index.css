@@ -726,3 +726,34 @@ body {
   border-color: #facc15 !important;
   box-shadow: inset 0 0 0 4px #1f2937, inset 0 0 0 8px #facc15, 0 0 18px rgba(250, 204, 21, 0.55) !important;
 }
+
+/* Erfolgseinblendung */
+.achievement-toast {
+  pointer-events: auto;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  background: rgba(17, 24, 39, 0.96);
+  border: 2px solid #facc15;
+  box-shadow: inset 0 0 0 3px #1f2937, inset 0 0 0 5px #a16207, 0 0 22px rgba(250, 204, 21, 0.35);
+  font-family: 'Share Tech Mono', monospace;
+  animation: toast-in 0.35s ease-out both;
+  cursor: pointer;
+}
+.achievement-toast-out { animation: toast-out 0.4s ease-in both; }
+.achievement-toast-icon {
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  padding: 0.25rem;
+  border: 2px solid #facc15;
+  background: #111827;
+  image-rendering: pixelated;
+}
+.achievement-toast-icon svg { width: 100%; height: 100%; shape-rendering: crispEdges; }
+.achievement-toast-label { font-size: 0.7rem; letter-spacing: 0.15em; text-transform: uppercase; color: #facc15; }
+.achievement-toast-name { font-size: 1.05rem; font-weight: 700; color: #fff; }
+.achievement-toast-desc { font-size: 0.8rem; color: #cbd5e1; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-14px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-10px); } }

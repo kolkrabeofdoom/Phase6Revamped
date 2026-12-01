@@ -367,5 +367,19 @@ export const toggleGodMode = (state: RunState): ExplorationStep => {
   return c.done();
 };
 
+/**
+ * Konami-Code auf dem Titelbildschirm (auch ohne Tastatur nutzbar): Der Lauf beginnt unverwundbar.
+ * Gleiche Wirkung und gleicher Erfolg wie IDDQD; IDDQD schaltet es später wieder aus.
+ */
+export const activateKonami = (state: RunState): ExplorationStep => {
+  const c = new Step(state);
+  if (!c.s.started || c.s.blocker?.type === 'death' || c.s.player.godMode) return c.done();
+  c.s.player = { ...c.s.player, godMode: true };
+  c.emit({ type: 'achievement', id: 'doomed' });
+  c.emit({ type: 'sound', name: 'laugh' });
+  c.emit({ type: 'ambientText', text: '↑ ↑ ↓ ↓ ← → ← → B A – unverwundbar' });
+  return c.done();
+};
+
 /** Anzahl der Standard-Gegnertypen (für „Kammerjäger“). */
 export const ENEMY_TYPE_COUNT = getEnemyPool().length;
