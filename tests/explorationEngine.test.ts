@@ -110,6 +110,27 @@ describe('Begegnungen', () => {
     expect(dismiss({ ...deadly, player: { ...deadly.player, hp: 0 } }).state.blocker?.type).toBe('death');
   });
 
+  it('Tagebuch auf dem Kampffeld → nach dem Sieg wird es aufgehoben', () => {
+    setSeed(9);
+    const s = movePlayer(
+      room({
+        journals: [{ x: 2, y: 1, id: 4, title: 'T', text: 'X' }],
+        initialJournalCount: 2,
+        monsters: [{ x: 2, y: 1, data: leiche() }, { x: 5, y: 5, data: leiche() }],
+      }),
+      'ArrowRight'
+    ).state;
+    expect(s.blocker?.type).toBe('combat');
+    expect(s.journals).toHaveLength(1);
+    const won = endCombat(s, 'win', s.player, leiche()).state;
+    expect(won.blocker?.type).toBe('victory');
+    const after = dismiss(won).state;
+    expect(after.blocker).toEqual({ type: 'journal', entry: { id: 4, title: 'T', text: 'X' } });
+    expect(after.journals).toHaveLength(0);
+    expect(after.foundJournalIds).toEqual([4]);
+    expect(dismiss(after).state.blocker).toBeNull();
+  });
+
   it('Tagebuch unter der Falle → nach der Falle wird es aufgehoben', () => {
     setSeed(9);
     const s = movePlayer(

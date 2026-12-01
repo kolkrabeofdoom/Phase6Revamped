@@ -305,3 +305,9 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   demselben Feld weitergeprüft: zuerst ein Monster (Kampf), sonst wird das Tagebuch aufgehoben. Die Ebenen selbst
   bleiben unverändert.
 - Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 5 von 150 Läufen mit diesem Fall.
+
+### Regeländerung: Tagebuch auf dem Kampffeld
+- **Bewusste Änderung am Regelwerk, auf Wunsch.** Stand ein Monster auf einem Tagebucheintrag, blieb der Eintrag
+  nach dem Sieg liegen, bis man das Feld erneut betrat. Jetzt wird er direkt nach dem Bestätigen des Siegs
+  aufgehoben. Ebenenaufbau, Kampf und Erholung bleiben unverändert.
+- Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 14 von 150 Läufen mit diesem Fall.

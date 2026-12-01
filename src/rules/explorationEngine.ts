@@ -326,6 +326,9 @@ export const dismiss = (state: RunState): ExplorationStep => {
       break;
     case 'victory':
       c.s.blocker = null;
+      // Lag auf dem Kampffeld ein Tagebucheintrag, wird er nach dem Sieg aufgehoben
+      // (vorher blieb er liegen, bis man das Feld erneut betrat). Auf dem Ausgang liegt nie einer.
+      if (pickUpJournal(c, c.s.player.x, c.s.player.y)) break;
       // Letztes Monster direkt auf dem Ausgang besiegt → Ebene ist geschafft, als wäre man gerade
       // auf den Ausgang getreten (vorher musste man herunter- und wieder hinauftreten).
       if (c.s.player.x === c.s.exit.x && c.s.player.y === c.s.exit.y && c.s.monsters.length === 0) {
