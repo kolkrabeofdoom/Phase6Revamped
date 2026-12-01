@@ -96,6 +96,20 @@ describe('Begegnungen', () => {
     expect(s.state.monsters).toHaveLength(1);
   });
 
+  it('Monster während der Falle auf dein Feld gezogen → nach der Falle beginnt der Kampf', () => {
+    setSeed(9);
+    const s = movePlayer(
+      room({ traps: [{ x: 2, y: 1, triggered: false }], monsters: [{ x: 2, y: 1, data: leiche() }] }),
+      'ArrowRight'
+    ).state;
+    const fight = dismiss(revealTrap(s).state).state;
+    expect(fight.blocker).toEqual({ type: 'combat', enemy: leiche() });
+    expect(fight.monsters).toHaveLength(0);
+    // Stirbt man an der Falle, gibt es keinen Kampf mehr
+    const deadly = { ...s, player: { ...s.player, hp: 1 }, blocker: { type: 'trap' as const, revealed: true, success: false, damage: 3, rolls: [] } };
+    expect(dismiss({ ...deadly, player: { ...deadly.player, hp: 0 } }).state.blocker?.type).toBe('death');
+  });
+
   it('Fallenschaden erst beim Aufdecken; bei 0 LP nach dem Bestätigen Tod', () => {
     const s: RunState = room({
       player: { ...room().player, hp: 2 },

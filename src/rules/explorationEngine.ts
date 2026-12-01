@@ -295,11 +295,24 @@ export const dismiss = (state: RunState): ExplorationStep => {
   const b = c.s.blocker;
   if (!b) return c.done();
   switch (b.type) {
-    case 'trap':
+    case 'trap': {
       if (!b.revealed) return c.done();
       c.s.blocker = null;
-      if (c.s.player.hp <= 0) die(c);
+      if (c.s.player.hp <= 0) {
+        die(c);
+        break;
+      }
+      // Die Falle hatte Vorrang – ist im selben Schritt ein Monster auf dein Feld gezogen,
+      // beginnt der Kampf jetzt (vorher stand es einfach auf dir, bis sich jemand bewegte).
+      const { x, y } = c.s.player;
+      const monsterIdx = c.s.monsters.findIndex((m) => m.x === x && m.y === y);
+      if (monsterIdx !== -1) {
+        const enemy = c.s.monsters[monsterIdx].data;
+        c.s.monsters = c.s.monsters.filter((_, i) => i !== monsterIdx);
+        c.s.blocker = { type: 'combat', enemy };
+      }
       break;
+    }
     case 'journal':
       c.s.blocker = null;
       break;

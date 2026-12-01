@@ -291,3 +291,10 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   später wieder aus.
 - Titelbildschirm startet jetzt auch per **Enter/Leertaste**; der Ton-Knopf startet das Spiel nicht mehr mit.
 - Ohne Cheat ändert sich nichts: Alle Golden-Master-Dateien sind unverändert.
+
+### Regeländerung: Kampf direkt nach der Falle
+- **Bewusste Änderung am Regelwerk, auf Wunsch.** Die Falle hat beim Betreten eines Feldes Vorrang. Zog im selben
+  Schritt ein Monster auf dein Feld, stand es danach einfach auf dir, bis sich jemand bewegte. Jetzt beginnt der
+  Kampf direkt nach dem Bestätigen der Falle (stirbt man an der Falle, gibt es keinen Kampf mehr).
+- Golden Master der kompletten Läufe neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 8 von 150 Läufen,
+  in denen der Fall vorkam; alles andere ist unverändert.
