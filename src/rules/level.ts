@@ -101,6 +101,7 @@ export const generateLevel = (level: number): LevelData => {
   }
 
   // Tagebuchfragmente (Ebene 1: feste Einträge, danach 5 zufällige)
+  // Nie auf dem Ausgang: Sonst hebt man dort zuerst die Seite auf und muss erneut auf den Ausgang treten.
   const journalPool = getJournalData();
   const entries = level > 1 ? shuffle(journalPool.higherLevels).slice(0, 5) : journalPool.level1;
   const journals: MapJournal[] = [];
@@ -108,7 +109,9 @@ export const generateLevel = (level: number): LevelData => {
     const pos = findSpawn(
       maze,
       (x, y) =>
-        !(Math.abs(x - start.x) < 8 && Math.abs(y - start.y) < 8) && !journals.some((j) => j.x === x && j.y === y)
+        !(Math.abs(x - start.x) < 8 && Math.abs(y - start.y) < 8) &&
+        !(x === exit.x && y === exit.y) &&
+        !journals.some((j) => j.x === x && j.y === y)
     );
     if (pos) journals.push({ ...pos, ...entry });
   }

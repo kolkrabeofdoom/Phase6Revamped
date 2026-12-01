@@ -178,3 +178,10 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
 - **PWA:** Manifest, Service Worker, App-Icons aus dem Spielsymbol.
 - **Aufgeräumt:** Reste aus dem Vite-Template entfernt (Vite-/React-Logos, `hero.png`, `App.css`, `icons.svg`),
   Favicon zeigt jetzt das Spielsymbol.
+
+### Regeländerung: Tagebucheinträge nie auf dem Ausgang
+- **Bewusste Änderung am Regelwerk (Ebenen-Aufbau).** Bisher konnte ein Tagebucheintrag auf dem Ausgangsfeld liegen
+  (ca. jede 70. Ebene). Wer dort draufging, hob zuerst die Seite auf und musste den Ausgang ein zweites Mal betreten.
+  Jetzt wird das Ausgangsfeld für Tagebucheinträge ausgeschlossen.
+- Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 31 von 500 Seeds, in denen vorher ein
+  Eintrag auf dem Ausgang lag; alle anderen Seeds und alle 600 eingefrorenen Kämpfe sind unverändert.

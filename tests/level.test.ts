@@ -65,6 +65,7 @@ describe('Ebenen-Aufbau', () => {
         expect(l.journals.length).toBe(5);
         expect(new Set(l.journals.map((j) => `${j.x},${j.y}`)).size).toBe(5);
         for (const j of l.journals) expect(Math.abs(j.x - 1) < 8 && Math.abs(j.y - 1) < 8).toBe(false);
+        for (const j of l.journals) expect(j.x === l.exit.x && j.y === l.exit.y).toBe(false);
         if (level === 1) expect(l.journals.map((j) => j.id)).toEqual([1, 2, 3, 4, 5]);
         else for (const j of l.journals) expect(j.id).toBeGreaterThanOrEqual(6);
 
@@ -78,6 +79,18 @@ describe('Ebenen-Aufbau', () => {
       });
     }
   }
+});
+
+describe('Tagebucheinträge', () => {
+  it('liegen nie auf dem Ausgang (über 1500 Ebenen)', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      setSeed(seed);
+      for (const level of [1, 2, 5]) {
+        const l = generateLevel(level);
+        expect(l.journals.some((j) => j.x === l.exit.x && j.y === l.exit.y)).toBe(false);
+      }
+    }
+  });
 });
 
 describe('Sicht & Monsterbewegung', () => {
