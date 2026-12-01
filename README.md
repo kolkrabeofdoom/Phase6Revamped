@@ -75,8 +75,9 @@ npm run test:watch          # Tests im Watch-Modus
 ```
 
 ### Reproduzierbare Läufe (Seed)
-Mit `?seed=…` in der URL läuft das Spiel deterministisch, z. B. `http://localhost:5173/?seed=1337`
-oder `?seed=kolkrabe`. Gleicher Seed + gleiche Eingaben = gleicher Lauf. Ohne Seed wird wie bisher zufällig gewürfelt.
+Jeder Lauf hat einen Seed, er steht in der Charakterübersicht. Mit `?seed=…` in der URL lässt sich ein Lauf
+nachspielen, z. B. `http://localhost:5173/?seed=1337` oder `?seed=kolkrabe`. Gleicher Seed + gleiche Eingaben =
+gleicher Lauf. Ohne Parameter wird ein zufälliger Seed gewählt.
 
 ---
 
@@ -94,13 +95,18 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
 
 - **`src/rules/`** enthält alle Regelberechnungen als reine Funktionen (Würfel, Proben, Schaden, Stress & Eigenarten,
   Statuseffekte, Beute, Fallen, Ebenen-Aufbau, Sicht, Monsterbewegung). Die UI ruft nur noch diese Funktionen auf.
+- **`src/rules/combatEngine.ts`** ist der komplette Kampfablauf als Zustandsmaschine
+  (Einleitung → Stresstest → Spielerzug ⇄ Gegnerzug → Reaktion → Sieg/Niederlage). Jeder Schritt liefert den neuen
+  Zustand, eine Liste von Ereignissen (Logs, Würfel, Sounds, Animationen, Erfolge) und den automatischen Folgeschritt
+  samt Pause. `CombatScreen.tsx` spielt diese Ereignisse nur noch ab und enthält keine Regeln mehr.
 - **`src/utils/random.ts`** ist die einzige Zufallsquelle des Spiels (Standard `Math.random`, mit Seed mulberry32).
   Das Audio-Rauschen des Synthesizers nutzt bewusst eine eigene Quelle.
 - **Regeltests** (`tests/*.test.ts`) beschreiben jede Regel ausdrücklich, z. B. „6+5 = 11 ist kritisch“ oder
   „Rastlosigkeit kostet genau 2 LP“.
-- **Golden Master** (`tests/golden-master.test.ts`) spielt für 500 Seeds einen festen Ablauf durch und vergleicht
-  das Ergebnis mit eingefrorenen Prüfsummen in `tests/__golden__/`. Jede Änderung an einer Regel – oder an der
-  Reihenfolge der Zufallswürfe – lässt diesen Test scheitern.
+- **Golden Master** (`tests/golden-master.test.ts`, `tests/combatEngine.test.ts`) spielt für 500 Seeds einen festen
+  Ablauf und 600 komplette Kämpfe (alle Gegner, normal und Elite) durch und vergleicht das Ergebnis mit eingefrorenen
+  Prüfsummen in `tests/__golden__/`. Jede Änderung an einer Regel – oder an der Reihenfolge der Zufallswürfe – lässt
+  diese Tests scheitern.
 - **CI** (GitHub Actions) führt Lint, Tests und Build bei jedem Push aus.
 
 > ⚠️ `npm run test:update-golden` friert das Verhalten neu ein. Nur benutzen, wenn eine Änderung am Verhalten
@@ -122,3 +128,16 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   Zufallsstrom und lieferten identische Kampfprotokolle, Endzustände und Erkundungsverläufe.
 - Seedbarer Zufallsgenerator, `?seed=` URL-Parameter.
 - Vitest mit Regeltests und Golden Master, CI-Workflow.
+
+### Kampf-Engine
+- Kampfablauf aus `CombatScreen.tsx` in `src/rules/combatEngine.ts` verlegt (Zustandsmaschine statt
+  `setTimeout`-/Promise-Ketten). Alle Pausen sind unverändert.
+- Nachgewiesen per Differenztest: 36 Kämpfe (jeder Gegner 3× normal, 3× Elite) und 4 Erkundungsläufe gegen die
+  Vorversion mit identischem Zufallsstrom – 40/40 identisch, 4918 verglichene Einträge.
+- Zwei Lücken der Oberfläche geschlossen: Aktionen sind erst nach dem Stresstest der Begegnung möglich, und nach
+  Sieg oder Niederlage nimmt der Kampf keine Eingaben mehr an (vorher konnte man noch 1,5 s lang gegen einen
+  besiegten Gegner würfeln).
+- Schadens-Popups verbrauchen keine Spiel-Zufallswerte mehr. Ohne `?seed=` wird ein zufälliger Seed gewählt, sodass
+  die Spiel-Zufallsquelle immer vom Audio-Rauschen getrennt ist.
+- Engine-Tests: Ablaufregeln einzeln (z. B. Kanalisieren verlangt immer eine Reaktion, Zielen beendet den Zug nie,
+  verschanzt kein Ausweichen, Ausweichen kostet im nächsten Zug eine Aktion) + Golden Master über 600 Kämpfe.

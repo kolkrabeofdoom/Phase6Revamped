@@ -1,38 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
-import type { Player, Enemy, EnemyTemplate, LogEntry } from '../types/game';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { Player, EnemyTemplate, LogEntry } from '../types/game';
 import { SynthSystem } from '../systems/Synth';
 import { SoundToggle } from './SoundToggle';
-import { random } from '../utils/random';
-import { rollAttack, rollCheck } from '../rules/dice';
+import type { DieRoll } from '../rules/dice';
+import { getAusweichenWert, getEffectiveProtection } from '../rules/combat';
 import {
-  ADRENALINE_BOOST_HP,
-  AIM_BONUS_DICE,
-  addStatus,
-  applyDamageToHp,
-  applyStress,
-  calculateDamage,
-  createCombatEnemy,
-  getActionsAtTurnStart,
-  getAttackDice,
-  getAusweichenWert,
-  getChannelAttack,
-  getCounterAttackDice,
-  getDisarmDice,
-  getDodgeTarget,
-  getEffectiveProtection,
-  getEnemyAttack,
-  getMightyAttackDice,
-  getPlayerWunden,
-  isDisarmSuccessful,
-  parseStressValue,
-  rollChannelStart,
-  rollEliteLoot,
-  rollOnHit,
-  rollPassiveDodge,
-  STRESS_TEST_TARGET,
-  rollWeaponLoot,
-  tickStatusAtTurnStart,
-} from '../rules/combat';
+  beginEnemyTurn,
+  canPerform,
+  continueEnemyTurn,
+  createCombat,
+  endTurn,
+  ENEMY_TURN_ANNOUNCE_DELAY,
+  playerAction,
+  resolveIntro,
+  resolveReaction,
+  startPlayerTurn,
+  type CombatEvent,
+  type CombatState,
+  type CombatStep,
+  type NextStep,
+  type PlayerAction,
+} from '../rules/combatEngine';
 
 interface CombatScreenProps {
   initialPlayer: Player;
@@ -51,6 +39,12 @@ interface DamagePopup {
   target: 'player' | 'enemy';
 }
 
+/**
+ * Kampfbildschirm. Enthält KEINE Regeln: Alle Entscheidungen trifft die
+ * Kampf-Engine (rules/combatEngine.ts). Diese Komponente spielt nur die
+ * gelieferten Ereignisse ab (Logs, Würfel, Sounds, Animationen) und taktet
+ * die automatischen Folgeschritte.
+ */
 export const CombatScreen: React.FC<CombatScreenProps> = ({
   initialPlayer,
   initialEnemy,
@@ -61,695 +55,172 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onCombatEnd,
   onUnlockAchievement,
 }) => {
-  // Combat states
-  const [player, setPlayer] = useState<Player>({
-    ...initialPlayer,
-    hpAtCombatStart: initialPlayer.hp + initialPlayer.boostHp,
-  });
+  const [initial] = useState<CombatStep>(() => createCombat(initialPlayer, initialEnemy));
+  const [combat, setCombat] = useState<CombatState>(initial.state);
+  const combatRef = useRef<CombatState>(initial.state);
 
-  const [enemy, setEnemy] = useState<Enemy>(() => createCombatEnemy(initialEnemy, initialPlayer));
-
-  const [isPlayerTurn, setIsPlayerTurn] = useState(true);
-  const [isReacting, setIsReacting] = useState(false);
-  const [pendingAttack, setPendingAttack] = useState<{
-    normalHits: number;
-    criticalHits: number;
-    wunden: number;
-  } | null>(null);
-
-  const [aimBonus, setAimBonus] = useState(0);
-  const [diceRolls, setDiceRolls] = useState<{ value: number; isExploded: boolean }[]>([]);
+  const [diceRolls, setDiceRolls] = useState<DieRoll[]>([]);
   const [combatLogs, setCombatLogs] = useState<LogEntry[]>([]);
   const [damagePopups, setDamagePopups] = useState<DamagePopup[]>([]);
-  
-  // Animation states
   const [playerAnim, setPlayerAnim] = useState<'idle' | 'attack' | 'hit'>('idle');
   const [enemyAnim, setEnemyAnim] = useState<'idle' | 'attack' | 'hit'>('idle');
   const [shakeContainer, setShakeContainer] = useState(false);
-  
-  const [turnIndicator, setTurnIndicator] = useState<{
-    text: string;
-    colorClass: string;
-  } | null>(null);
+  const [turnIndicator, setTurnIndicator] = useState<{ text: string; colorClass: string } | null>(null);
 
-  const pendingAttackResolveRef = useRef<((value: boolean) => void) | null>(null);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const popupIdRef = useRef(0);
+  const introPlayedRef = useRef(false);
   const synth = SynthSystem.getInstance();
 
-  const playerRef = useRef(player);
-  const enemyRef = useRef(enemy);
-
+  // Callbacks aktuell halten, ohne Timer neu zu planen
+  const callbacksRef = useRef({ onCombatEnd, onUnlockAchievement });
   useEffect(() => {
-    playerRef.current = player;
-  }, [player]);
+    callbacksRef.current = { onCombatEnd, onUnlockAchievement };
+  }, [onCombatEnd, onUnlockAchievement]);
 
-  useEffect(() => {
-    enemyRef.current = enemy;
-  }, [enemy]);
+  const player = combat.player;
+  const enemy = combat.enemy;
+  const isReacting = combat.phase === 'reaction';
 
-  useEffect(() => {
-    if (enemy.hp <= 0) {
-      handleEnemyDefeated();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enemy.hp]);
-
-  useEffect(() => {
-    if (player.hp <= 0) {
-      handlePlayerDefeat();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player.hp]);
-
-  // Verhindert, dass Intro + Stresstest unter React StrictMode doppelt laufen
-  const introDoneRef = useRef(false);
-  // Verhindert, dass ein Gegnerzug mehrfach eingeplant wird
-  const enemyTurnScheduledRef = useRef(false);
-
-  useEffect(() => {
-    if (introDoneRef.current) return;
-    introDoneRef.current = true;
-    addLog(`<b>${enemy.name}</b> erscheint!`, 'danger');
-    addLog(enemy.intro, 'danger');
-    
-    // Performance stress test on encounter start
-    if (enemy.stressValue) {
-      setTimeout(() => {
-        performStressTest(enemy.stressValue);
-      }, 800);
-    }
-    
-    showTurnIndicator("Dein Zug", "turn-player");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  /** Timer, der beim Verlassen des Kampfes automatisch abgeräumt wird. */
+  const later = useCallback((ms: number, fn: () => void) => {
+    const id = setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
   }, []);
 
   useEffect(() => {
-    if (logContainerRef.current) {
-      logContainerRef.current.scrollTop = 0;
-    }
+    if (logContainerRef.current) logContainerRef.current.scrollTop = 0;
   }, [combatLogs]);
 
-  // General log adder
-  function addLog(message: string, type: LogEntry['type']) {
-    const newEntry: LogEntry = {
-      timestamp: new Date().toISOString(),
-      message,
-      type,
-    };
-    setCombatLogs((prev) => [newEntry, ...prev]);
+  // --- Ereignisse abspielen --------------------------------------------------
 
-    // Save globally too
+  const addLog = useCallback((message: string, type: LogEntry['type']) => {
+    const entry: LogEntry = { timestamp: new Date().toISOString(), message, type };
+    setCombatLogs((prev) => [entry, ...prev]);
     try {
-      const logsStr = localStorage.getItem('nexusCombatLog') || '[]';
-      const parsed = JSON.parse(logsStr);
-      parsed.unshift(newEntry);
+      const parsed = JSON.parse(localStorage.getItem('nexusCombatLog') || '[]');
+      parsed.unshift(entry);
       if (parsed.length > 200) parsed.splice(200);
       localStorage.setItem('nexusCombatLog', JSON.stringify(parsed));
     } catch (e) {
       console.error(e);
     }
-  }
+  }, []);
 
-  function showTurnIndicator(text: string, colorClass: string) {
-    setTurnIndicator({ text, colorClass });
-    setTimeout(() => {
-      setTurnIndicator(null);
-    }, 1450);
-  }
+  const showTurnIndicator = useCallback((who: 'player' | 'enemy') => {
+    setTurnIndicator(who === 'player'
+      ? { text: 'Dein Zug', colorClass: 'turn-player' }
+      : { text: 'Gegner am Zug', colorClass: 'turn-enemy' });
+    later(1450, () => setTurnIndicator(null));
+  }, [later]);
 
-  // Popup logic
-  function triggerDamagePopup(damage: number, target: 'player' | 'enemy') {
-    const id = Date.now() + random();
-    setDamagePopups((prev) => [...prev, { id, damage, target }]);
-    setTimeout(() => {
-      setDamagePopups((prev) => prev.filter((p) => p.id !== id));
-    }, 1000);
-  }
-
-  // Würfelwurf (Regeln in rules/dice.ts) + Anzeige
-  function rollDice(numDice: number) {
-    synth.playSound('dice');
-    const result = rollAttack(numDice);
-    setDiceRolls(result.rolls);
-    return result;
-  }
-
-  // Probe (höchster Würfel muss Zielwert erreichen) + Anzeige/Log
-  function performCheck(numDice: number, target: number): boolean {
-    synth.playSound('dice');
-    const result = rollCheck(numDice, target);
-    setDiceRolls(result.rolls);
-    addLog(
-      `Probe gegen ${target}+: ${result.success ? 'Erfolgreich' : 'Gescheitert'} (Max: ${result.maxRoll})`,
-      result.success ? 'success' : 'danger'
-    );
-    return result.success;
-  }
-
-  // Stress tests
-  function performStressTest(stressValue: string) {
-    if (player.vonGrauenErfasst) return;
-    addLog('Du blickst in den Abgrund...', 'danger');
-    const { success, fail } = parseStressValue(stressValue);
-    const stressTestSuccess = performCheck(player.logik + player.willenskraft, STRESS_TEST_TARGET);
-    addStress(stressTestSuccess ? success : fail);
-  }
-
-  function addStress(amount: number) {
-    // Aktuellen Zustand lesen und Zufall/Logs/Erfolge AUSSERHALB des State-Updaters
-    // ausführen, damit nichts doppelt gewürfelt oder protokolliert wird.
-    const prev = playerRef.current;
-    if (prev.vonGrauenErfasst) return;
-    addLog(`Du erleidest <b>${amount}</b> Stress.`, 'danger');
-    const { player: next, brokeDown, eigenart } = applyStress(prev, amount);
-    if (brokeDown && eigenart) {
-      onUnlockAchievement('marked_by_horror');
-      addLog('<b>VON GRAUEN ERFASST!</b> Dein Verstand bricht.', 'danger');
-      addLog(`Neue Eigenart: <b>${eigenart.name}</b>.`, 'danger');
+  const playEvents = useCallback((events: CombatEvent[]) => {
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'log':
+          addLog(ev.message, ev.logType);
+          break;
+        case 'sound':
+          synth.playSound(ev.name);
+          break;
+        case 'dice':
+          setDiceRolls(ev.rolls);
+          break;
+        case 'anim': {
+          const set = ev.target === 'player' ? setPlayerAnim : setEnemyAnim;
+          set(ev.anim);
+          later(ev.anim === 'attack' ? 400 : 500, () => set('idle'));
+          break;
+        }
+        case 'popup': {
+          const id = ++popupIdRef.current;
+          setDamagePopups((prev) => [...prev, { id, damage: ev.damage, target: ev.target }]);
+          later(1000, () => setDamagePopups((prev) => prev.filter((p) => p.id !== id)));
+          break;
+        }
+        case 'shake':
+          setShakeContainer(true);
+          later(400, () => setShakeContainer(false));
+          break;
+        case 'achievement':
+          callbacksRef.current.onUnlockAchievement(ev.id);
+          break;
+        case 'turn':
+          showTurnIndicator(ev.who);
+          break;
+      }
     }
-    const changes = {
-      stress: next.stress,
-      vonGrauenErfasst: next.vonGrauenErfasst,
-      eigenart: next.eigenart,
-      schnelligkeit: next.schnelligkeit,
-      geschick: next.geschick,
-      nahkampfSkill: next.nahkampfSkill,
-      bonusWunden: next.bonusWunden,
-      schutz: next.schutz,
-      maxAktionen: next.maxAktionen,
-      maxHp: next.maxHp,
-      hp: next.hp,
+  }, [addLog, later, showTurnIndicator, synth]);
+
+  // --- Schritte ausführen und Folgeschritte takten ---------------------------
+
+  const runRef = useRef<(fn: (s: CombatState) => CombatStep) => void>(() => {});
+
+  const schedule = useCallback((next: NextStep | undefined) => {
+    if (!next) return;
+    const run = (fn: (s: CombatState) => CombatStep) => runRef.current(fn);
+    switch (next.step) {
+      case 'intro':
+        later(next.delay, () => run(resolveIntro));
+        break;
+      case 'enemyTurn':
+        later(next.delay, () => {
+          showTurnIndicator('enemy');
+          later(ENEMY_TURN_ANNOUNCE_DELAY, () => run(beginEnemyTurn));
+        });
+        break;
+      case 'continueEnemyTurn':
+        later(next.delay, () => run(continueEnemyTurn));
+        break;
+      case 'startPlayerTurn':
+        later(next.delay, () => run(startPlayerTurn));
+        break;
+      case 'end':
+        later(next.delay, () => {
+          const s = combatRef.current;
+          callbacksRef.current.onCombatEnd(next.result, s.player, next.result === 'win' ? s.enemy : null);
+        });
+        break;
+    }
+  }, [later, showTurnIndicator]);
+
+  useEffect(() => {
+    runRef.current = (fn) => {
+      const step = fn(combatRef.current);
+      combatRef.current = step.state;
+      setCombat(step.state);
+      playEvents(step.events);
+      schedule(step.next);
     };
-    setPlayer((p) => ({ ...p, ...changes }));
-  }
+  }, [playEvents, schedule]);
 
-  // Player Actions
-  const handlePlayerAttack = () => {
-    if (!isPlayerTurn || player.aktionen <= 0) return;
-
-    setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1 }));
-    const diceToRoll = getAttackDice(player, aimBonus);
-    const attackType = aimBonus > 0 ? 'gezielten Angriff' : 'Angriff';
-    addLog(`Du startest einen ${attackType}.`, 'player');
-    setAimBonus(0);
-    performPlayerAttack(diceToRoll, false, player.aktionen - 1);
-  };
-
-  const performPlayerAttack = (diceToRoll: number, isMighty: boolean, actionsLeft: number) => {
-    setPlayerAnim('attack');
-    setTimeout(() => setPlayerAnim('idle'), 400);
-
-    const { normalHits, criticalHits } = rollDice(diceToRoll);
-    
-    // Ghost dodge ability
-    if (rollPassiveDodge(enemy)) {
-      addLog(`<b>${enemy.name}</b> löst sich auf und der Angriff geht ins Leere!`, 'system');
-      synth.playSound('miss');
-      checkNextAction(actionsLeft);
-      return;
+  // Kampfbeginn: Einleitung abspielen (nur einmal, auch unter StrictMode), Stresstest takten
+  useEffect(() => {
+    const timers = timersRef.current;
+    if (!introPlayedRef.current) {
+      introPlayedRef.current = true;
+      playEvents(initial.events);
     }
-
-    if (criticalHits > 0) {
-      synth.playSound('critical_hit');
-      setShakeContainer(true);
-      setTimeout(() => setShakeContainer(false), 400);
-    } else if (normalHits > 0) {
-      synth.playSound('hit_player');
-    } else {
-      synth.playSound('miss');
-    }
-
-    addLog(`Würfel: ${normalHits} normal, ${criticalHits} kritisch.`, 'system');
-    
-    const totalDamage = calculateDamage(normalHits, criticalHits, getPlayerWunden(player), enemy.schutz);
-
-    if (totalDamage > 0) {
-      if (isMighty && totalDamage > enemy.hp) {
-        onUnlockAchievement('overkill');
-      }
-
-      setEnemyAnim('hit');
-      triggerDamagePopup(totalDamage, 'enemy');
-      setTimeout(() => {
-        setEnemyAnim('idle');
-      }, 500);
-
-      // Zufall & Seiteneffekte außerhalb des State-Updaters
-      const target = enemyRef.current;
-      const nextHp = Math.max(0, target.hp - totalDamage);
-      if (nextHp > 0 && rollOnHit(target)) {
-        if (target.ability?.effect === 'corrode') {
-          addLog(`Ätzender Schleim spritzt auf deine Rüstung!`, 'danger');
-          const duration = target.ability.duration || 3;
-          setPlayer((p) => ({
-            ...p,
-            korrodiert: Math.max(p.korrodiert, duration),
-          }));
-          synth.playSound('status_inflict');
-        }
-      }
-
-      setEnemy((prev) => ({ ...prev, hp: Math.max(0, prev.hp - totalDamage) }));
-
-      addLog(`Treffer! <b>${enemy.name}</b> erleidet <b>${totalDamage}</b> Schaden.`, 'success');
-    } else {
-      addLog(`Der Angriff wird abgewehrt!`, 'system');
-    }
-
-    checkNextAction(actionsLeft);
-  };
-
-  const handlePlayerDisarm = () => {
-    if (!isPlayerTurn || player.aktionen <= 0) return;
-    setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1 }));
-
-    const diceToRoll = getDisarmDice(player, aimBonus);
-    addLog(`Du versuchst zu entwaffnen.`, 'player');
-    setAimBonus(0);
-
-    const { normalHits, criticalHits } = rollDice(diceToRoll);
-    if (isDisarmSuccessful(normalHits, criticalHits, enemy.schutz)) {
-      synth.playSound('hit_player');
-
-
-      setEnemy((prev) => ({ ...prev, isDisarmed: true }));
-      addLog(`Erfolg! <b>${enemy.name}</b> ist entwaffnet.`, 'success');
-    } else {
-      synth.playSound('miss');
-      addLog(`Entwaffnen gescheitert!`, 'system');
-    }
-
-    checkNextAction(player.aktionen - 1);
-  };
-
-  const handlePlayerMightyAttack = () => {
-    if (!isPlayerTurn || player.aktionen < 2 || aimBonus > 0) return;
-    setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 2 }));
-
-    const diceToRoll = getMightyAttackDice(player);
-    addLog(`Du holst zu einem gewaltigen Schlag aus!`, 'player');
-    performPlayerAttack(diceToRoll, true, player.aktionen - 2);
-  };
-
-  const handlePlayerAim = () => {
-    if (!isPlayerTurn || player.aktionen <= 0 || aimBonus > 0) return;
-    setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1 }));
-    setAimBonus(AIM_BONUS_DICE);
-    addLog(`Du zielst... (+2 Würfel).`, 'player');
-  };
-
-  const handlePlayerBrace = () => {
-    if (!isPlayerTurn || player.aktionen <= 0 || player.isBraced) return;
-    setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1, isBraced: true }));
-    addLog('Du verschanzt dich! Dein Schutz ist bis zur nächsten Runde verdoppelt.', 'player');
-    checkNextAction(player.aktionen - 1);
-  };
-
-  const handleUseConsumable = () => {
-    if (!isPlayerTurn || player.aktionen <= 0 || !player.consumable) return;
-    setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1 }));
-
-    const item = player.consumable;
-    addLog(`Du benutzt <b>${item.name}</b>.`, 'player');
-
-    if (item.id === 'adrenaline') {
-      synth.playSound('use_adrenaline');
-      setPlayer((prev) => ({
-        ...prev,
-        boostHp: prev.boostHp + ADRENALINE_BOOST_HP,
-        consumable: null,
-      }));
-      addLog('Ein Schuss Adrenalin! Du erhältst temporäre Lebenspunkte.', 'success');
-    } else if (item.id === 'stun_grenade') {
-      synth.playSound('use_stun_grenade');
-      const target = enemyRef.current;
-      if (target.isChanneling) {
-        addLog(`Das Ritual von <b>${target.name}</b> wird unterbrochen!`, 'success');
-        if (target.id === 'kultist') {
-          onUnlockAchievement('ritual_breaker');
-        }
-      }
-      setEnemy((prev) => ({ ...prev, isStunned: true, isChanneling: false }));
-      setPlayer((prev) => ({ ...prev, consumable: null }));
-      addLog(`Ein greller Blitz! <b>${enemy.name}</b> ist für eine Runde betäubt.`, 'success');
-    }
-
-    checkNextAction(player.aktionen - 1);
-  };
-
-  const handleEndTurn = () => {
-    if (!isPlayerTurn) return;
-    addLog(`Du beendest deine Runde.`, 'system');
-    scheduleEnemyTurn(0);
-  };
-
-  // Checks actions left, auto-ends turn if 0
-  const checkNextAction = (actionsLeft: number) => {
-    if (playerRef.current.hp > 0 && actionsLeft <= 0) {
-      scheduleEnemyTurn(500);
-    }
-  };
-
-  // Plant den Gegnerzug genau einmal ein
-  const scheduleEnemyTurn = (delay: number) => {
-    if (enemyTurnScheduledRef.current) return;
-    enemyTurnScheduledRef.current = true;
-    setTimeout(() => {
-      setIsPlayerTurn(false);
-      showTurnIndicator("Gegner am Zug", "turn-enemy");
-      setTimeout(() => handleEnemyTurn(), 1500);
-    }, delay);
-  };
-
-  // Enemy Turn Implementation
-  const handleEnemyTurn = async () => {
-    const currentEnemyState = enemyRef.current;
-    const currentPlayerState = playerRef.current;
-
-    if (currentEnemyState.hp <= 0 || currentPlayerState.hp <= 0) return;
-
-    if (currentEnemyState.isStunned) {
-      addLog(`<b>${currentEnemyState.name}</b> ist betäubt!`, 'system');
-      setEnemy((prev) => ({ ...prev, isStunned: false }));
-      setTimeout(() => startPlayerTurn(), 1000);
-      return;
-    }
-
-    if (currentEnemyState.isChanneling) {
-      addLog(`<b>${currentEnemyState.name}</b> entfesselt die kanalisierte Energie!`, 'danger');
-      setEnemy((prev) => ({ ...prev, isChanneling: false }));
-
-      const channel = getChannelAttack(currentEnemyState);
-      const { normalHits, criticalHits } = rollDice(channel.dice);
-      addLog(`<b>${currentEnemyState.name}</b> greift mächtig an! (${normalHits} normal, ${criticalHits} kritisch)`, 'enemy');
-
-      const hitSuccess = await promptPlayerReaction(normalHits, criticalHits, channel.wunden);
-      if (hitSuccess) {
-        // Wait and start player turn
-        setTimeout(() => startPlayerTurn(), 1000);
-      }
-      return;
-    }
-
-    // Ritual initiation chance
-    if (rollChannelStart(currentEnemyState)) {
-      addLog(`<b>${currentEnemyState.name}</b> beginnt ein finsteres Ritual...`, 'danger');
-      setEnemy((prev) => ({ ...prev, isChanneling: true }));
-      setTimeout(() => startPlayerTurn(), 1000);
-      return;
-    }
-
-    // Basic attacking (multiple actions support like Vampire)
-    const enemyActions = currentEnemyState.aktionen || 1;
-    for (let i = 0; i < enemyActions; i++) {
-      // Fetch latest states inside loop
-      const innerEnemy = enemyRef.current;
-      const innerPlayer = playerRef.current;
-
-      if (innerPlayer.hp <= 0 || innerEnemy.hp <= 0) break;
-
-      addLog(`<b>${innerEnemy.name}</b> Aktion ${i + 1}/${enemyActions}`, 'enemy');
-
-      const { dice: diceToRoll, wunden } = getEnemyAttack(innerEnemy);
-      if (innerEnemy.isDisarmed) {
-        setEnemy((prev) => ({ ...prev, isDisarmed: false }));
-        addLog(`<b>${innerEnemy.name}</b> ist entwaffnet und greift schwach an!`, 'enemy');
-      }
-
-      setEnemyAnim('attack');
-      setTimeout(() => setEnemyAnim('idle'), 400);
-
-      const { normalHits, criticalHits } = rollDice(diceToRoll);
-      addLog(`<b>${innerEnemy.name}</b> greift an! (${normalHits} normal, ${criticalHits} kritisch)`, 'enemy');
-
-      const totalHits = normalHits + criticalHits;
-      if (totalHits > 0) {
-        await promptPlayerReaction(normalHits, criticalHits, wunden);
-      } else {
-        synth.playSound('miss');
-        addLog(`Der Angriff verfehlt!`, 'system');
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
-    }
-
-    // Double check that player and enemy are alive
-    const finalPlayer = playerRef.current;
-    const finalEnemy = enemyRef.current;
-
-    if (finalPlayer.hp > 0 && finalEnemy.hp > 0) {
-      setTimeout(() => startPlayerTurn(), 1000);
-    }
-  };
-
-  const promptPlayerReaction = (normalHits: number, criticalHits: number, wunden: number): Promise<boolean> => {
-    setIsReacting(true);
-    setPendingAttack({ normalHits, criticalHits, wunden });
-    addLog(`Gefahr! <b>${normalHits + criticalHits}</b> Treffer! Reagieren?`, 'danger');
-
-    return new Promise((resolve) => {
-      pendingAttackResolveRef.current = resolve;
-    });
-  };
-
-  const handleResolveReaction = (isDodging: boolean) => {
-    if (!pendingAttack || !pendingAttackResolveRef.current) return;
-    const { normalHits, criticalHits, wunden } = pendingAttack;
-    const resolve = pendingAttackResolveRef.current;
-    
-    setIsReacting(false);
-    setPendingAttack(null);
-    pendingAttackResolveRef.current = null;
-
-    if (isDodging && !player.isBraced) {
-      addLog(`Du versuchst auszuweichen...`, 'player');
-      setPlayer((prev) => ({ ...prev, hasReacted: true }));
-      
-      const dodgeTarget = getDodgeTarget(normalHits, criticalHits);
-      const dodgeSuccess = performCheck(getAusweichenWert(player), dodgeTarget);
-
-      if (dodgeSuccess) {
-        addLog('Erfolgreich ausgewichen!', 'success');
-        if (enemy.id === 'gespenst') {
-          onUnlockAchievement('exorcist');
-        }
-
-        // Dodge Counter Attack!
-        addLog('Du nutzt die Gelegenheit für einen Gegenangriff!', 'player');
-        const counterDice = getCounterAttackDice(player);
-        const { normalHits: counterNormal, criticalHits: counterCritical } = rollDice(counterDice);
-
-        const counterDamage = calculateDamage(counterNormal, counterCritical, getPlayerWunden(player), enemy.schutz);
-
-        if (counterDamage > 0) {
-          if (counterCritical > 0) {
-            synth.playSound('critical_hit');
-          } else {
-            synth.playSound('hit_player');
-          }
-
-          setEnemyAnim('hit');
-          triggerDamagePopup(counterDamage, 'enemy');
-          setTimeout(() => {
-            setEnemyAnim('idle');
-          }, 500);
-
-          setEnemy((prev) => {
-            const nextHp = Math.max(0, prev.hp - counterDamage);
-            return { ...prev, hp: nextHp };
-          });
-
-          addLog(`Dein Gegenangriff trifft! <b>${enemy.name}</b> erleidet <b>${counterDamage}</b> Schaden.`, 'success');
-        } else {
-          synth.playSound('miss');
-          addLog('Dein Gegenangriff wird abgewehrt.', 'system');
-        }
-
-        setTimeout(() => {
-          resolve(true);
-        }, 2000);
-        return;
-      } else {
-        addLog('Ausweichen fehlgeschlagen!', 'danger');
-      }
-    }
-
-    // Take Hit
-    if (criticalHits > 0) {
-      synth.playSound('critical_hit');
-      setShakeContainer(true);
-      setTimeout(() => setShakeContainer(false), 400);
-    } else {
-      synth.playSound('hit_enemy');
-    }
-
-    let finalProtection = getEffectiveProtection(player);
-    if (enemy.ability?.type === 'armor_piercing') {
-      addLog(`Der Angriff des <b>${enemy.name}</b> durchdringt deine Rüstung!`, 'danger');
-      finalProtection = 0;
-    }
-
-    if (player.isBraced) {
-      addLog(`Deine verschanzte Position absorbiert einen Teil des Angriffs!`, 'player');
-    }
-
-    const totalDamage = calculateDamage(normalHits, criticalHits, wunden, finalProtection);
-
-    if (totalDamage > 0) {
-      setPlayerAnim('hit');
-      triggerDamagePopup(totalDamage, 'player');
-      setTimeout(() => {
-        setPlayerAnim('idle');
-      }, 500);
-
-      // Zustand lesen, Zufall/Logs/Sounds außerhalb des State-Updaters ausführen
-      {
-        const prev = playerRef.current;
-        const { hp, boostHp } = applyDamageToHp(prev.hp, prev.boostHp, totalDamage);
-
-        // Apply on hit abilities
-        let statuses = { blutend: prev.blutend, geschockt: prev.geschockt, korrodiert: prev.korrodiert };
-
-        if (hp > 0 && rollOnHit(enemy)) {
-          const ability = enemy.ability;
-          if (ability?.effect === 'infect') {
-            addLog(`Die Berührung von <b>${enemy.name}</b> schwächt dich!`, 'danger');
-            if (ability.status === 'geschockt') {
-              statuses = addStatus(statuses, 'geschockt', ability.value || 1);
-            }
-            synth.playSound('status_inflict');
-          }
-        }
-
-        // Weapon Status inflict
-        const status = enemy.waffe.statusInflict;
-        if (hp > 0 && status) {
-          synth.playSound('status_inflict');
-          statuses = addStatus(statuses, status.type, status.value);
-          addLog(`Du bist nun <b>${status.type.toUpperCase()}!</b>`, 'danger');
-        }
-        const { blutend, geschockt, korrodiert } = statuses;
-
-        setPlayer((p) => ({
-          ...p,
-          hp,
-          boostHp,
-          blutend,
-          geschockt,
-          korrodiert,
-        }));
-      }
-
-      addLog(`Du erleidest <b>${totalDamage}</b> Schaden.`, 'danger');
-
-      // Lifesteal
-      if (enemy.ability?.type === 'lifesteal') {
-        const healAmt = enemy.ability.amount || 1;
-        setEnemy((prev) => ({
-          ...prev,
-          hp: Math.min(prev.maxHp, prev.hp + healAmt),
-        }));
-        addLog(`<b>${enemy.name}</b> heilt sich um <b>${healAmt}</b> Leben!`, 'enemy');
-      }
-    } else {
-      addLog(`Deine Rüstung blockt den Angriff!`, 'system');
-    }
-
-    setTimeout(() => {
-      resolve(true);
-    }, 1500);
-  };
-
-  const startPlayerTurn = () => {
-    enemyTurnScheduledRef.current = false;
-    showTurnIndicator("Dein Zug", "turn-player");
-    setAimBonus(0);
-
-    const prev = playerRef.current;
-    const tick = tickStatusAtTurnStart(prev);
-    const { hp, boostHp, blutend, geschockt, korrodiert } = tick;
-
-    if (tick.bled) {
-      synth.playSound('status_bleed');
-      addLog(`Du verlierst <b>1</b> Leben durch Blutung.`, 'danger');
-      triggerDamagePopup(1, 'player');
-
-      if (hp <= 0) {
-        // Verblutet: Zug beginnt nicht mehr, Schock/Korrosion bleiben unverändert
-        setPlayer((p) => ({ ...p, hp, boostHp, blutend }));
-        return;
-      }
-    }
-
-    if (tick.wasShocked) {
-      synth.playSound('status_shock');
-    }
-
-    if (tick.wasCorroded) {
-      addLog(`Deine Rüstung ist korrodiert!`, 'danger');
-    }
-
-    const actionsToSet = getActionsAtTurnStart(prev);
-    addLog(`Du bist am Zug.`, 'system');
-    setIsPlayerTurn(true);
-
-    setPlayer((p) => ({
-      ...p,
-      hp,
-      boostHp,
-      blutend,
-      geschockt,
-      korrodiert,
-      isBraced: false, // Reset brace on turn start
-      aktionen: actionsToSet,
-      hasReacted: false,
-    }));
-  };
-
-  // Winning and Losing Cleanups
-  function handleEnemyDefeated() {
-    addLog(`<b>${enemy.name}</b> wurde besiegt!`, 'success');
-    
-    // Checks for achievements
-    if (player.hp + player.boostHp >= (player.hpAtCombatStart || player.maxHp)) {
-      onUnlockAchievement('unscathed');
-    }
-    if (enemy.isElite) {
-      onUnlockAchievement('elite_hunter');
-    }
-
-    const finalPlayer = { ...player };
-
-    // Elite loot chance (consumable)
-    const newConsumable = rollEliteLoot(enemy, player);
-    if (newConsumable) {
-      synth.playSound('loot');
-      finalPlayer.consumable = newConsumable;
-      addLog(`Das Elite-Monster hinterlässt: <b>${newConsumable.name}</b>!`, 'loot');
-    }
-
-    // Weapon loot chance (25%)
-    const newWeapon = rollWeaponLoot(player);
-    if (newWeapon) {
-      synth.playSound('loot');
-      finalPlayer.waffe = newWeapon;
-      addLog(
-        `Neue Waffe gefunden: <b>${newWeapon.name}</b>! (SP: ${newWeapon.schadenspotential}, Wunden: ${newWeapon.wunden})`,
-        'loot'
-      );
-    }
-
-    setTimeout(() => {
-      onCombatEnd('win', finalPlayer, enemy);
-    }, 1500);
-  }
-
-  function handlePlayerDefeat() {
-    addLog('Mission gescheitert.', 'danger');
-    setIsPlayerTurn(false);
-    setTimeout(() => {
-      onCombatEnd('lose', player, null);
-    }, 2000);
-  }
+    schedule(initial.next);
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, [initial, playEvents, schedule]);
+
+  const act = (action: PlayerAction) => runRef.current((s) => playerAction(s, action));
+  const handleEndTurn = () => runRef.current(endTurn);
+  const handleResolveReaction = (dodge: boolean) => runRef.current((s) => resolveReaction(s, dodge));
+  const handlePlayerAttack = () => act('attack');
+  const handlePlayerBrace = () => act('brace');
+  const handlePlayerDisarm = () => act('disarm');
+  const handlePlayerAim = () => act('aim');
+  const handlePlayerMightyAttack = () => act('mighty');
+  const handleUseConsumable = () => act('item');
 
   return (
     <div
@@ -1067,35 +538,35 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   <button
                     onClick={handlePlayerAttack}
                     className="action-btn"
-                    disabled={!isPlayerTurn || player.aktionen < 1}
+                    disabled={!canPerform(combat, 'attack')}
                   >
                     Angriff (1)
                   </button>
                   <button
                     onClick={handlePlayerBrace}
                     className="action-btn"
-                    disabled={!isPlayerTurn || player.aktionen < 1 || player.isBraced}
+                    disabled={!canPerform(combat, 'brace')}
                   >
                     Verschanzen (1)
                   </button>
                   <button
                     onClick={handlePlayerDisarm}
                     className="action-btn"
-                    disabled={!isPlayerTurn || player.aktionen < 1}
+                    disabled={!canPerform(combat, 'disarm')}
                   >
                     Entwaffnen (1)
                   </button>
                   <button
                     onClick={handlePlayerAim}
                     className="action-btn"
-                    disabled={!isPlayerTurn || player.aktionen < 1 || aimBonus > 0}
+                    disabled={!canPerform(combat, 'aim')}
                   >
                     Zielen (1)
                   </button>
                   <button
                     onClick={handlePlayerMightyAttack}
                     className="action-btn"
-                    disabled={!isPlayerTurn || player.aktionen < 2 || aimBonus > 0}
+                    disabled={!canPerform(combat, 'mighty')}
                   >
                     Gewaltig (2)
                   </button>
@@ -1103,7 +574,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     <button
                       onClick={handleUseConsumable}
                       className="action-btn"
-                      disabled={!isPlayerTurn || player.aktionen < 1}
+                      disabled={!canPerform(combat, 'item')}
                     >
                       Item (1)
                     </button>
@@ -1111,7 +582,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   <button
                     onClick={handleEndTurn}
                     className="action-btn"
-                    disabled={!isPlayerTurn}
+                    disabled={!canPerform(combat, 'endTurn')}
                   >
                     Beenden
                   </button>
