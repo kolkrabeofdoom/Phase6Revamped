@@ -4,8 +4,16 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # Reine Doku- oder Test-Änderungen ergeben dasselbe Image – dafür nicht neu bauen
+    paths-ignore: ['**.md', 'tests/**', '.github/workflows/ci.yml']
   pull_request:
+    paths-ignore: ['**.md', 'tests/**', '.github/workflows/ci.yml']
   workflow_dispatch:
+
+# Ein neuer Push macht einen noch laufenden Build desselben Zweigs überflüssig
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -17,10 +25,12 @@ env:
 jobs:
   image:
     runs-on: ubuntu-latest
+    # Üblich sind wenige Minuten; hängt der Build, bricht er ab statt stundenlang zu warten
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-qemu-action@v3
+      # Kein QEMU nötig: Gebaut wird nativ, das arm64-Image kopiert nur fertige Dateien
       - uses: docker/setup-buildx-action@v3
 
       # 1) Für den Rauchtest lokal bauen (amd64)

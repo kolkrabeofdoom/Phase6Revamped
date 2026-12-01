@@ -2,7 +2,9 @@
 # Phase Six: NEXUS – Labyrinth (Revamped)
 # Stufe 1 baut das Spiel, Stufe 2 liefert nur die fertigen Dateien aus (kein Node im Endbild).
 
-FROM node:22-alpine AS build
+# Der Build läuft immer nativ auf der Architektur des Build-Rechners. Das Ergebnis sind statische
+# Dateien und für jede Zielarchitektur gleich – so muss für arm64 kein Node im Emulator laufen.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
