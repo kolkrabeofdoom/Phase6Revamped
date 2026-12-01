@@ -511,6 +511,11 @@ const takeHit = (c: Step, { normalHits, criticalHits, wunden }: PendingAttack) =
     c.log(`Deine Rüstung blockt den Angriff!`, 'system');
     return;
   }
+  if (c.p.godMode) {
+    // IDDQD: kein Schaden, keine Zusatzeffekte, kein Lebensraub
+    c.log(`<b>IDDQD</b> – der Treffer (${damage} Schaden) prallt wirkungslos an dir ab.`, 'success');
+    return;
+  }
 
   c.anim('player', 'hit');
   c.popup('player', damage);
@@ -594,7 +599,12 @@ export const startPlayerTurn = (state: CombatState): CombatStep => {
   c.s.aimBonus = 0;
 
   const tick = tickStatusAtTurnStart(c.p);
-  if (tick.bled) {
+  if (tick.bled && c.p.godMode) {
+    // IDDQD: Die Blutung läuft ab, kostet aber nichts
+    tick.hp = c.p.hp;
+    tick.boostHp = c.p.boostHp;
+    c.log(`<b>IDDQD</b> – die Blutung kann dir nichts anhaben.`, 'success');
+  } else if (tick.bled) {
     c.sound('status_bleed');
     c.log(`Du verlierst <b>1</b> Leben durch Blutung.`, 'danger');
     c.popup('player', 1);

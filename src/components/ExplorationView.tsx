@@ -319,9 +319,14 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
         }
       });
 
-      // Draw player
+      // Draw player (IDDQD: goldener Schimmer)
       if (playerImageRef.current?.complete) {
+        if (p.godMode) {
+          ctx.shadowColor = '#facc15';
+          ctx.shadowBlur = 10 + (reducedMotion() ? 0 : Math.abs(Math.sin(Date.now() / 300)) * 8);
+        }
         ctx.drawImage(playerImageRef.current, p.x * tileSize, p.y * tileSize, tileSize, tileSize);
+        ctx.shadowBlur = 0;
       }
 
       ctx.restore();
@@ -553,6 +558,9 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
               {player.consumable ? player.consumable.name : '---'}
             </span>
           </div>
+          {player.godMode && (
+            <div className="god-badge" title="IDDQD – unverwundbar">IDDQD</div>
+          )}
           <div>
             <span className="text-gray-400">INKARNATION: </span>
             <span className="text-base md:text-lg text-purple-300 font-bold">{incarnationCount}</span>

@@ -257,3 +257,13 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   Vorhersage der Engine überein.
 - Neue Tests: Ablaufregeln einzeln (Falle hat Vorrang vor Monster, Labyrinth-Ereignis unterbricht den Schritt
   nicht, Ausgang nur mit gesäuberter Ebene, Fallentod …) und Golden Master über 150 komplette Läufe.
+
+### IDDQD
+- **Bewusste Ergänzung am Regelwerk (Cheat, auf Wunsch).** Der Erfolg „DOOMed – Benutze den IDDQD-Cheat-Code“ war
+  in der Erfolgsliste, aber nicht erreichbar. Jetzt: `IDDQD` im laufenden Spiel tippen (auch im Kampf) schaltet wie
+  bei Doom die Unverwundbarkeit an – erneut tippen schaltet sie wieder aus. Beim ersten Einschalten gibt es den Erfolg.
+- Wirkung: Gegnertreffer, Blutung und Fallen kosten keine Lebenspunkte; Treffer lösen dann auch keine Zusatzeffekte
+  und keinen Lebensraub aus. **Stress wirkt weiter** – unverwundbar heißt nicht furchtlos.
+- Anzeige: „Degreelessness Mode ON/OFF“, goldenes IDDQD-Abzeichen in der Statusleiste, goldener Schimmer um den
+  Agenten auf der Karte und im Kampf. Gilt für den laufenden Lauf, nicht gespeichert.
+- Ohne Cheat ändert sich nichts: Alle Golden-Master-Dateien sind unverändert.

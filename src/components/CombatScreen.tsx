@@ -33,6 +33,8 @@ interface CombatScreenProps {
   onToggleSound: () => void;
   onOpenHelp: () => void;
   onOpenSettings?: () => void;
+  /** IDDQD – kann während des Kampfes an- und ausgeschaltet werden. */
+  godMode?: boolean;
   onCombatEnd: (result: 'win' | 'lose', finalPlayer: Player, defeatedEnemy: EnemyTemplate | null) => void;
   onUnlockAchievement: (id: string) => void;
 }
@@ -85,6 +87,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onToggleSound,
   onOpenHelp,
   onOpenSettings,
+  godMode = false,
   onCombatEnd,
   onUnlockAchievement,
 }) => {
@@ -111,6 +114,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   useEffect(() => {
     callbacksRef.current = { onCombatEnd, onUnlockAchievement };
   }, [onCombatEnd, onUnlockAchievement]);
+
+  // IDDQD-Schalter aus dem Spielrahmen übernehmen (wirkt ab dem nächsten Schritt)
+  useEffect(() => {
+    if (!!combatRef.current.player.godMode === godMode) return;
+    const next = { ...combatRef.current, player: { ...combatRef.current.player, godMode } };
+    combatRef.current = next;
+    setCombat(next);
+  }, [godMode]);
 
   const player = combat.player;
   const enemy = combat.enemy;
@@ -360,7 +371,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 player.vonGrauenErfasst ? 'grauen-effect' : ''
               } ${player.blutend > 0 ? 'bleeding-pulse' : ''} ${
                 player.geschockt > 0 ? 'shocked-pulse' : ''
-              }`}
+              } ${player.godMode ? 'god-mode' : ''}`}
               style={{
                 borderImage: 'none',
                 borderColor: player.blutend > 0 ? '#ef4444' : player.geschockt > 0 ? '#facc15' : '#3b82f6',

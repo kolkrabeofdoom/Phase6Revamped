@@ -10,6 +10,8 @@ import {
   movePlayer,
   revealTrap,
   startRun,
+  toggleGodMode,
+  CHEAT_CODE,
   type ExplorationEvent,
   type ExplorationNext,
   type ExplorationStep,
@@ -222,6 +224,26 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
 
   const syncLogs = () => setLogs(loadSave().combatLog);
 
+  // IDDQD: die letzten getippten Buchstaben merken (jederzeit, auch im Kampf)
+  const dispatchRef = useRef(dispatch);
+  useEffect(() => {
+    dispatchRef.current = dispatch;
+  });
+  useEffect(() => {
+    let typed = '';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1) return;
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]')) return;
+      typed = (typed + e.key.toLowerCase()).slice(-CHEAT_CODE.length);
+      if (typed === CHEAT_CODE) {
+        typed = '';
+        dispatchRef.current(toggleGodMode);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // --- Meldungsbildschirme aus dem Laufzustand ------------------------------------
 
   // Bestätigen-Knopf der Meldungsbildschirme
@@ -277,6 +299,7 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
         <CombatScreen
           initialPlayer={run.player}
           initialEnemy={run.blocker.enemy}
+          godMode={!!run.player.godMode}
           monstersLeft={run.monsters.length}
           soundOn={soundOn}
           onToggleSound={handleToggleSound}
@@ -340,7 +363,9 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
           message={
             run.blocker.success
               ? 'Du bist der Falle geschickt ausgewichen! Glück gehabt.'
-              : `Ausweichen fehlgeschlagen! Die Falle schnappt zu und du verlierst <b class="text-red-400">${run.blocker.damage}</b> Lebenspunkte.`
+              : run.blocker.absorbed
+                ? 'Ausweichen fehlgeschlagen! Die Falle schnappt zu – doch <b class="text-yellow-300">IDDQD</b>: Nichts kann dich verletzen.'
+                : `Ausweichen fehlgeschlagen! Die Falle schnappt zu und du verlierst <b class="text-red-400">${run.blocker.damage}</b> Lebenspunkte.`
           }
           diceRolls={run.blocker.rolls}
           onContinue={() => dispatch(dismiss)}

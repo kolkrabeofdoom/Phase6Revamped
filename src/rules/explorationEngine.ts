@@ -35,7 +35,7 @@ import {
 
 /** Was die Erkundung gerade unterbricht (Bewegung ist dann gesperrt). */
 export type Blocker =
-  | { type: 'trap'; revealed: boolean; success: boolean; damage: number; rolls: DieRoll[] }
+  | { type: 'trap'; revealed: boolean; success: boolean; damage: number; rolls: DieRoll[]; absorbed?: boolean }
   | { type: 'combat'; enemy: EnemyTemplate }
   | { type: 'journal'; entry: JournalEntry }
   | { type: 'victory'; healed: number; levelCleared: boolean }
@@ -268,6 +268,10 @@ export const revealTrap = (state: RunState): ExplorationStep => {
   if (b?.type !== 'trap' || b.revealed) return c.done();
   if (b.success) {
     c.emit({ type: 'achievement', id: 'lucky_escape' });
+  } else if (c.s.player.godMode) {
+    // IDDQD: Die Falle schnappt zu, verletzt aber nicht
+    c.s.blocker = { ...b, revealed: true, absorbed: true };
+    return c.done();
   } else {
     c.s.player = { ...c.s.player, ...applyDamageToHp(c.s.player.hp, c.s.player.boostHp, b.damage) };
   }
@@ -333,6 +337,23 @@ export const endCombat = (
   const { player, healed } = applyVictoryRecovery(finalPlayer);
   c.s.player = player;
   c.s.blocker = { type: 'victory', healed, levelCleared: c.s.monsters.length === 0 };
+  return c.done();
+};
+
+export const CHEAT_CODE = 'iddqd';
+
+/**
+ * IDDQD (Doom): schaltet Unverwundbarkeit an oder aus. Beim ersten Einschalten Erfolg „DOOMed“.
+ * Wirkt jederzeit im laufenden Spiel (auch im Kampf), nicht im Startbildschirm oder nach dem Tod.
+ */
+export const toggleGodMode = (state: RunState): ExplorationStep => {
+  const c = new Step(state);
+  if (!c.s.started || c.s.blocker?.type === 'death') return c.done();
+  const on = !c.s.player.godMode;
+  c.s.player = { ...c.s.player, godMode: on };
+  if (on) c.emit({ type: 'achievement', id: 'doomed' });
+  c.emit({ type: 'sound', name: on ? 'laugh' : 'miss' });
+  c.emit({ type: 'ambientText', text: on ? 'Degreelessness Mode ON' : 'Degreelessness Mode OFF' });
   return c.done();
 };
 

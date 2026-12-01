@@ -87,6 +87,8 @@ export interface Player {
   isBraced: boolean;
   hasReacted?: boolean;
   hpAtCombatStart?: number;
+  /** IDDQD: Unverwundbarkeit (Cheat) – Treffer, Blutung und Fallen kosten keine LP. */
+  godMode?: boolean;
 }
 
 export interface Achievement {
