@@ -153,3 +153,11 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
 - Labyrinth-Canvas: Kacheln werden einmal vorgerendert statt in jedem Bild aus 64 Einzelrechtecken gezeichnet,
   `devicePixelRatio` wird berücksichtigt, Bildglättung bleibt auch nach Größenänderungen aus. Gemessen bei
   6-fach gedrosselter CPU: Skriptzeit pro 4 s von ~1.000–1.300 ms auf ~70–350 ms, Darstellung pixelgleich.
+
+### Monster auf der Karte
+- Statt roter/oranger Kreise zeigt die Karte die Monster-Sprites aus dem Kampf, mit roter Kontur und Bedrohungs-
+  Schimmer, damit auch dunkle Gegner auf dem Boden sichtbar sind.
+- Elite-Gegner sind über die **Form** erkennbar (goldene Eckwinkel + Pixel-Krone), nicht nur über die Farbe – auch
+  in Graustufen eindeutig.
+- Spielerisch bewusst entschieden: Der Gegnertyp ist damit schon vor dem Kampf sichtbar (vorher nur „Monster“ bzw.
+  „Elite“). Die Regeln selbst sind unverändert.

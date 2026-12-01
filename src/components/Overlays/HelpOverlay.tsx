@@ -18,7 +18,7 @@ export const HelpOverlay: React.FC<HelpOverlayProps> = ({ onClose }) => {
         
         <h3 className="text-cyan-300 font-bold border-b border-gray-700 pb-1 mt-4 mb-2">Erkundung</h3>
         <p className="text-sm text-gray-300 mb-3">
-          Bewege dich mit den <strong>Pfeiltasten</strong>, den <strong>HJKL-Tasten</strong> (Vim-Stil) oder dem <strong>Steuerkreuz</strong> (mobil) durch das Labyrinth. Dein Ziel ist es, alle Monster auf der Ebene zu besiegen. Monster sind <strong>rote</strong> Punkte. Stärkere <strong>Elite-Monster</strong> sind <strong>orange</strong> und können wertvolle <strong>Items</strong> hinterlassen. Halte auch Ausschau nach <strong>Tagebuchfragmenten</strong>, um die Geschichte aufzudecken. Beachte: Nach einem Kampf regenerierst du nur einen Teil deiner Lebenspunkte. Vorsicht ist geboten!
+          Bewege dich mit den <strong>Pfeiltasten</strong>, den <strong>HJKL-Tasten</strong> (Vim-Stil) oder dem <strong>Steuerkreuz</strong> (mobil) durch das Labyrinth. Dein Ziel ist es, alle Monster auf der Ebene zu besiegen. Monster erkennst du an ihrer <strong>roten Kontur</strong>. Stärkere <strong>Elite-Monster</strong> tragen eine <strong>goldene Krone</strong> und goldene Eckwinkel und können wertvolle <strong>Items</strong> hinterlassen. Halte auch Ausschau nach <strong>Tagebuchfragmenten</strong>, um die Geschichte aufzudecken. Beachte: Nach einem Kampf regenerierst du nur einen Teil deiner Lebenspunkte. Vorsicht ist geboten!
         </p>
 
         <h3 className="text-cyan-300 font-bold border-b border-gray-700 pb-1 mt-4 mb-2">Der Kampf</h3>
@@ -55,7 +55,7 @@ export const HelpOverlay: React.FC<HelpOverlayProps> = ({ onClose }) => {
 
         <h3 className="text-cyan-300 font-bold border-b border-gray-700 pb-1 mt-4 mb-2">Elite-Gegner</h3>
         <p className="text-sm text-gray-300 mb-3">
-          Diese verstärkten Versionen normaler Monster sind an ihrer <strong>orangen Farbe</strong> zu erkennen. Sie sind zäher, treffen härter und verursachen mehr Stress. Dafür lassen sie mit hoher Wahrscheinlichkeit wertvolle <strong>Items</strong> fallen.
+          Diese verstärkten Versionen normaler Monster erkennst du an <strong>Krone und goldenen Eckwinkeln</strong> auf der Karte. Sie sind zäher, treffen härter und verursachen mehr Stress. Dafür lassen sie mit hoher Wahrscheinlichkeit wertvolle <strong>Items</strong> fallen.
         </p>
 
         <h3 className="text-cyan-300 font-bold border-b border-gray-700 pb-1 mt-4 mb-2">Items & Stress</h3>

@@ -18,6 +18,55 @@ interface ExplorationViewProps {
   incarnationCount: number;
 }
 
+/** „Weniger Bewegung“ im System → kein Pulsieren auf der Karte. */
+const reducedMotionQuery =
+  typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const reducedMotion = (): boolean => reducedMotionQuery?.matches ?? false;
+
+const spriteCache = new Map<string, HTMLImageElement>();
+
+const getSprite = (data: EnemyTemplate): HTMLImageElement | null => {
+  let img = spriteCache.get(data.id);
+  if (!img) {
+    img = new Image();
+    img.src = 'data:image/svg+xml;base64,' + btoa(data.svg);
+    spriteCache.set(data.id, img);
+  }
+  return img.complete && img.naturalWidth ? img : null;
+};
+
+const outlineCache = new Map<string, HTMLCanvasElement>();
+
+/** Einfarbige Form des Sprites (für Kontur/Silhouette), 64×64 Pixel. */
+const tinted = (img: HTMLImageElement, color: string): HTMLCanvasElement => {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, 0, 0, 64, 64);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color;
+  g.fillRect(0, 0, 64, 64);
+  return c;
+};
+
+/** Kontur: Form in Bedrohungsfarbe (hebt auch dunkle Monster vom Boden ab), 1 Sprite-Pixel nach allen Seiten versetzt. */
+const getOutline = (data: EnemyTemplate, color: string): HTMLCanvasElement | null => {
+  const key = data.id + color;
+  const cached = outlineCache.get(key);
+  if (cached) return cached;
+  const img = getSprite(data);
+  if (!img) return null;
+  const shape = tinted(img, color);
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) g.drawImage(shape, dx, dy);
+  outlineCache.set(key, c);
+  return c;
+};
+
 export const ExplorationView: React.FC<ExplorationViewProps> = ({
   player,
   level,
@@ -213,17 +262,33 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
 
       // Draw monsters
       ms.forEach((monster) => {
-        if (fow[monster.y] && fow[monster.y][monster.x] && fow[monster.y][monster.x].visible) {
-          ctx.fillStyle = monster.data.isElite ? '#f59e0b' : '#ef4444';
-          ctx.beginPath();
-          ctx.arc(
-            monster.x * tileSize + tileSize / 2,
-            monster.y * tileSize + tileSize / 2,
-            tileSize * 0.35,
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
+        if (!fow[monster.y]?.[monster.x]?.visible) return;
+        const mx = monster.x * tileSize;
+        const my = monster.y * tileSize;
+        const elite = !!monster.data.isElite;
+
+        // Bedrohungs-Schimmer unter dem Monster (pulsiert leicht)
+        const pulse = reducedMotion() ? 0.5 : 0.35 + Math.abs(Math.sin(Date.now() / 600 + monster.x)) * 0.25;
+        ctx.fillStyle = elite ? `rgba(245, 158, 11, ${pulse})` : `rgba(239, 68, 68, ${pulse * 0.8})`;
+        ctx.fillRect(mx + 4, my + tileSize - 6, tileSize - 8, 3);
+
+        const outline = getOutline(monster.data, elite ? '#f59e0b' : '#b91c1c');
+        if (outline) ctx.drawImage(outline, mx + 2, my, tileSize - 4, tileSize - 4);
+        const sprite = getSprite(monster.data);
+        if (sprite) ctx.drawImage(sprite, mx + 2, my, tileSize - 4, tileSize - 4);
+
+        if (elite) {
+          // Elite-Kennzeichnung über FORM, nicht nur Farbe: goldene Eckwinkel + Krone
+          ctx.fillStyle = '#facc15';
+          const L = 8, T = 2;
+          ctx.fillRect(mx, my, L, T); ctx.fillRect(mx, my, T, L);
+          ctx.fillRect(mx + tileSize - L, my, L, T); ctx.fillRect(mx + tileSize - T, my, T, L);
+          ctx.fillRect(mx, my + tileSize - T, L, T); ctx.fillRect(mx, my + tileSize - L, T, L);
+          ctx.fillRect(mx + tileSize - L, my + tileSize - T, L, T); ctx.fillRect(mx + tileSize - T, my + tileSize - L, T, L);
+          // Krone (Pixel) über dem Kopf
+          const cx = mx + tileSize / 2 - 6, cy = my - 7;
+          ctx.fillRect(cx, cy + 4, 12, 3);
+          ctx.fillRect(cx, cy, 2, 4); ctx.fillRect(cx + 5, cy - 1, 2, 5); ctx.fillRect(cx + 10, cy, 2, 4);
         }
       });
 
