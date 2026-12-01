@@ -138,12 +138,16 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   (Einleitung → Stresstest → Spielerzug ⇄ Gegnerzug → Reaktion → Sieg/Niederlage). Jeder Schritt liefert den neuen
   Zustand, eine Liste von Ereignissen (Logs, Würfel, Sounds, Animationen, Erfolge) und den automatischen Folgeschritt
   samt Pause. `CombatScreen.tsx` spielt diese Ereignisse nur noch ab und enthält keine Regeln mehr.
+- **`src/rules/explorationEngine.ts`** ist der komplette Lauf außerhalb des Kampfes als Zustandsmaschine
+  (Bewegung, Ambient-Ereignisse, Sicht, Monsterzüge, Fallen, Tagebuch, Ausgang, Ebenenwechsel, Kampfende, Tod).
+  `App.tsx` hält nur noch den Zustand, spielt Ereignisse ab und zeigt die passenden Bildschirme.
 - **`src/utils/random.ts`** ist die einzige Zufallsquelle des Spiels (Standard `Math.random`, mit Seed mulberry32).
   Das Audio-Rauschen des Synthesizers nutzt bewusst eine eigene Quelle.
 - **Regeltests** (`tests/*.test.ts`) beschreiben jede Regel ausdrücklich, z. B. „6+5 = 11 ist kritisch“ oder
   „Rastlosigkeit kostet genau 2 LP“.
-- **Golden Master** (`tests/golden-master.test.ts`, `tests/combatEngine.test.ts`) spielt für 500 Seeds einen festen
-  Ablauf und 600 komplette Kämpfe (alle Gegner, normal und Elite) durch und vergleicht das Ergebnis mit eingefrorenen
+- **Golden Master** (`tests/golden-master.test.ts`, `tests/combatEngine.test.ts`, `tests/explorationEngine.test.ts`)
+  spielt für 500 Seeds einen festen Ablauf, 600 komplette Kämpfe (alle Gegner, normal und Elite) und 150 komplette
+  Läufe vom ersten Schritt bis zum Tod durch und vergleicht das Ergebnis mit eingefrorenen
   Prüfsummen in `tests/__golden__/`. Jede Änderung an einer Regel – oder an der Reihenfolge der Zufallswürfe – lässt
   diese Tests scheitern.
 - **CI** (GitHub Actions) führt Lint, Tests und Build bei jedem Push aus.
@@ -242,3 +246,14 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   Härtung, GitHub-Workflow baut für amd64/arm64, prüft den Container per Rauchtest und veröffentlicht nach ghcr.io.
 - nginx-Konfiguration lokal mit echtem nginx geprüft: Spiel inkl. Kampf, Service Worker und Offline-Start laufen
   unter der strengen Content-Security-Policy ohne eine einzige Verletzung.
+
+### Erkundungs-Engine
+- Erkundungsablauf aus `App.tsx` in `src/rules/explorationEngine.ts` verlegt (App: 577 → 366 Zeilen). Am Regelwerk
+  ändert sich nichts.
+- Schnelle Eingaben rechnen nicht mehr mit veraltetem Zustand: Jeder Schritt baut auf dem jeweils aktuellen Stand
+  auf, statt auf dem letzten gerenderten.
+- Nachgewiesen per Browser-Differenztest gegen die Vorversion: 6 gezielte Läufe (Monsterjagd, 59 Kämpfe,
+  Ebenenwechsel bis Ebene 3, Tod) und 7 Zufallsläufe – alle identisch; Ebene und Tod stimmen zudem mit der
+  Vorhersage der Engine überein.
+- Neue Tests: Ablaufregeln einzeln (Falle hat Vorrang vor Monster, Labyrinth-Ereignis unterbricht den Schritt
+  nicht, Ausgang nur mit gesäuberter Ebene, Fallentod …) und Golden Master über 150 komplette Läufe.

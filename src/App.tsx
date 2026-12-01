@@ -1,21 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import type {
-  Player,
-  MazeCell,
-  EnemyTemplate,
-  LogEntry,
-  Achievement,
-  GameMode,
-} from './types/game';
-import { random, randomInt } from './utils/random';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { Player, EnemyTemplate, LogEntry, Achievement, GameMode } from './types/game';
+import { getInitialAchievements } from './data/gameData';
 import {
-  getPlayerBase,
-  getInitialAchievements,
-  getEnemyPool,
-  getAmbientEvents,
-} from './data/gameData';
-import { calculateFogOfWar, generateLevel, moveMonsters, AMBIENT_EVENT_CHANCE } from './rules/level';
-import { applyDamageToHp, applyVictoryRecovery, resolveTrap } from './rules/combat';
+  closeShift,
+  createRun,
+  dismiss,
+  endCombat,
+  ENEMY_TYPE_COUNT,
+  movePlayer,
+  revealTrap,
+  startRun,
+  type ExplorationEvent,
+  type ExplorationNext,
+  type ExplorationStep,
+  type RunState,
+} from './rules/explorationEngine';
 import { SynthSystem } from './systems/Synth';
 import { loadSave, recordDeath, recordDefeatedEnemyType, unlockAchievementIds } from './systems/storage';
 
@@ -40,61 +39,67 @@ interface AppProps {
   onNewRun?: () => void;
 }
 
+type OverlayType = 'help' | 'stats' | 'killList' | 'achievements' | 'log' | 'settings';
+
+/** Welcher Bildschirm gehört zum aktuellen Laufzustand? */
+const modeFor = (run: RunState): GameMode => {
+  if (!run.started) return 'menu';
+  switch (run.blocker?.type) {
+    case 'combat':
+      return 'combat';
+    case 'journal':
+    case 'victory':
+    case 'levelComplete':
+    case 'death':
+      return 'message';
+    default:
+      return 'exploration';
+  }
+};
+
+/** Text der Meldungsbildschirme zum aktuellen Laufzustand. */
+const messageFor = (run: RunState): { title: string; text: string; buttonText: string } | null => {
+  const b = run.blocker;
+  switch (b?.type) {
+    case 'journal':
+      return { title: `Tagebuchseite gefunden: ${b.entry.title}`, text: `"${b.entry.text}"`, buttonText: 'Weiter' };
+    case 'victory':
+      return b.levelCleared
+        ? { title: 'Ebene gesäubert!', text: 'Alle Scheusale sind eliminiert! Ich glaube, es hat sich eine geheime Tür geöffnet!', buttonText: 'Zurück zur Erkundung' }
+        : { title: 'SIEG!', text: `Du hast den Feind besiegt und <b>${b.healed}</b> Lebenspunkte wiederhergestellt.`, buttonText: 'Zurück zur Erkundung' };
+    case 'levelComplete':
+      return {
+        title: `EBENE ${b.clearedLevel} GESÄUBERT`,
+        text: 'Du hast die Präsenz auf dieser Ebene ausgelöscht. Ein flackernder Ausgang erscheint. Du stärkst dich und steigst tiefer hinab.',
+        buttonText: `Weiter in die Tiefe (Ebene ${b.nextLevel})`,
+      };
+    case 'death':
+      return {
+        title: 'MISSION GESCHEITERT',
+        text: `Deine Kräfte haben dich verlassen. Der Nexus fordert seinen Tribut. Dein Lauf endet hier.<br><br>Für deinen nächsten Versuch erhältst du einen Bonus von <b class="text-yellow-300">+${b.kills} maximalen Lebenspunkten</b>, basierend auf den ${b.kills} Monstern, die du in diesem Leben besiegt hast.`,
+        buttonText: 'Neu starten',
+      };
+    default:
+      return null;
+  }
+};
+
+/**
+ * Spielrahmen. Enthält keine Regeln: Den Lauf steuert die Erkundungs-Engine
+ * (rules/explorationEngine.ts), den Kampf die Kampf-Engine. Diese Komponente
+ * hält den Zustand, spielt Ereignisse ab (Sound, Texte, Erfolge, Speichern)
+ * und zeigt die passenden Bildschirme.
+ */
 const App: React.FC<AppProps> = ({ onNewRun }) => {
   // Dauerhafter Spielstand – einmal pro Lauf gelesen
   const [save] = useState(() => loadSave());
 
-  // Navigation & screens
-  const [mode, setMode] = useState<GameMode>('menu');
-  const [activeOverlay, setActiveOverlay] = useState<'help' | 'stats' | 'killList' | 'achievements' | 'log' | 'settings' | null>(null);
-  
-  // Game states
-  const [level, setLevel] = useState(1);
-  const [stepCounter, setStepCounter] = useState(0);
-  const [killedEnemiesThisLevel, setKilledEnemiesThisLevel] = useState<EnemyTemplate[]>([]);
-  const [totalKillsThisRun, setTotalKillsThisRun] = useState(0);
-  const incarnationCount = save.incarnations;
-  const [wallHugCounter, setWallHugCounter] = useState(0);
-  const [shiftEventTriggered, setShiftEventTriggered] = useState(false);
-  const [showLabyrinthShift, setShowLabyrinthShift] = useState(false);
+  const [run, setRun] = useState<RunState>(() => createRun(save.incarnations, save.killBonus));
+  // Immer aktueller Zustand – schnelle Eingaben rechnen nie mit veraltetem Stand
+  const runRef = useRef(run);
+  const mode = modeFor(run);
 
-  // Entities & grids
-  const [player, setPlayer] = useState<Player>(() => {
-    const base = getPlayerBase();
-    const killBonus = save.killBonus;
-    return {
-      ...base,
-      maxHp: base.maxHp + killBonus,
-      hp: base.maxHp + killBonus,
-    };
-  });
-  const [maze, setMaze] = useState<MazeCell[][]>([]);
-  const [fogOfWar, setFogOfWar] = useState<{ revealed: boolean; visible: boolean }[][]>([]);
-  const [monsters, setMonsters] = useState<{ x: number; y: number; data: EnemyTemplate }[]>([]);
-  const [exit, setExit] = useState({ x: 0, y: 0 });
-  const [traps, setTraps] = useState<{ x: number; y: number; triggered: boolean }[]>([]);
-  const [journalEntries, setJournalEntries] = useState<{ x: number; y: number; id: number; title: string; text: string }[]>([]);
-  const [foundEntriesThisLevel, setFoundEntriesThisLevel] = useState<Set<number>>(new Set());
-  const [initialJournalCount, setInitialJournalCount] = useState(0);
-
-  // Popups & logs
-  const [message, setMessage] = useState<{
-    title: string;
-    text: string;
-    buttonText: string;
-    callback: () => void;
-  } | null>(null);
-
-  const [trapEvent, setTrapEvent] = useState<{
-    message: string;
-    rolls: { value: number; isExploded: boolean }[];
-  } | null>(null);
-
-  // Monster, in das der Spieler gelaufen ist (wird an den Kampf übergeben)
-  const [currentEnemy, setCurrentEnemy] = useState<EnemyTemplate | null>(null);
-  // Sperrt die Bewegung zwischen Auslösen der Falle und Schließen des Fallen-Popups
-  const [trapPending, setTrapPending] = useState(false);
-
+  const [activeOverlay, setActiveOverlay] = useState<OverlayType | null>(null);
   const [ambientText, setAmbientText] = useState<string | null>(null);
   const [ambientFade, setAmbientFade] = useState(false);
   // Ton-Zustand überlebt einen Neustart innerhalb der Sitzung
@@ -107,345 +112,131 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
     });
     return base;
   });
+  const achievementsRef = useRef(achievements);
+  useEffect(() => {
+    achievementsRef.current = achievements;
+  }, [achievements]);
 
   const synth = SynthSystem.getInstance();
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const later = useCallback((ms: number, fn: () => void) => {
+    const id = setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
+  }, []);
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
 
   // Gespeicherte Lautstärken anwenden
   useEffect(() => {
     synth.setVolumes({ music: save.settings.musicVolume, sfx: save.settings.sfxVolume });
   }, [save, synth]);
 
-  // Sync music and audio settings
+  // Musik: Tempo nach Ebene, läuft nur in Erkundung und Kampf
   useEffect(() => {
-    synth.setMusicLevel(level);
-  }, [level, synth]);
+    synth.setMusicLevel(run.level);
+  }, [run.level, synth]);
 
   useEffect(() => {
-    if (mode === 'exploration' || mode === 'combat') {
-      synth.playMusic(soundOn);
-    } else {
-      synth.playMusic(false);
-    }
+    synth.playMusic((mode === 'exploration' || mode === 'combat') && soundOn);
   }, [mode, soundOn, synth]);
 
-  // Achievement unlocker
-  const unlockAchievement = (id: string) => {
-    if (!achievements[id] || achievements[id].unlocked) return;
-
-    setAchievements((prev) => ({ ...prev, [id]: { ...prev[id], unlocked: true } }));
+  // Erfolg freischalten (einmalig, dauerhaft gespeichert)
+  const unlockAchievement = useCallback((id: string) => {
+    const current = achievementsRef.current;
+    if (!current[id] || current[id].unlocked) return;
+    achievementsRef.current = { ...current, [id]: { ...current[id], unlocked: true } };
+    setAchievements(achievementsRef.current);
     unlockAchievementIds([id]);
-
-    // Visual or audio cues could be added here
     synth.playSound('loot');
+  }, [synth]);
+
+  // --- Engine-Schritte ausführen ----------------------------------------------
+
+  const playEvents = (events: ExplorationEvent[]) => {
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'sound':
+          synth.playSound(ev.name);
+          break;
+        case 'ambientText':
+          setAmbientText(ev.text);
+          setAmbientFade(true);
+          later(5000, () => {
+            setAmbientFade(false);
+            setAmbientText(null);
+          });
+          break;
+        case 'achievement':
+          unlockAchievement(ev.id);
+          break;
+        case 'defeatedEnemyType':
+          if (recordDefeatedEnemyType(ev.id) >= ENEMY_TYPE_COUNT) unlockAchievement('exterminator');
+          break;
+        case 'death':
+          recordDeath(ev.kills);
+          break;
+      }
+    }
   };
 
-  // Sound toggler
+  const schedule = (next: ExplorationNext | undefined) => {
+    if (next?.step === 'revealTrap') later(next.delay, () => dispatch(revealTrap));
+  };
+
+  const dispatch = (fn: (s: RunState) => ExplorationStep) => {
+    const step = fn(runRef.current);
+    runRef.current = step.state;
+    setRun(step.state);
+    playEvents(step.events);
+    schedule(step.next);
+  };
+
+  // --- Bedienung ----------------------------------------------------------------
+
   const handleToggleSound = () => {
-    const shouldPlayMusic = mode === 'exploration' || mode === 'combat';
-    const nextState = synth.toggleSound(shouldPlayMusic);
+    const nextState = synth.toggleSound(mode === 'exploration' || mode === 'combat');
     setSoundOn(nextState);
   };
 
-  // Start Level Setup
-  const setupLevel = (nextLevel: number) => {
-    const lvl = generateLevel(nextLevel);
-    setMaze(lvl.maze);
-    setFogOfWar(lvl.fog);
-    setMonsters(lvl.monsters);
-    setJournalEntries(lvl.journals);
-    setTraps(lvl.traps);
-    setExit(lvl.exit);
-    setPlayer((prev) => ({ ...prev, x: lvl.start.x, y: lvl.start.y }));
-    setFoundEntriesThisLevel(new Set());
-    setInitialJournalCount(lvl.journals.length);
-  };
-
-  // Start exploration from Intro screen
   const handleStartGame = () => {
     synth.playSound('laugh');
-    setupLevel(1);
-    setMode('exploration');
+    dispatch(startRun);
   };
 
-  // Movement input handler
   const handlePlayerMove = (key: string) => {
-    if (mode !== 'exploration') return;
-    // Keine Bewegung, solange ein Overlay/Popup offen ist
-    if (activeOverlay || trapPending || trapEvent || showLabyrinthShift) return;
-
-    let dx = 0;
-    let dy = 0;
-    const normKey = key.toLowerCase();
-
-    if (key === 'ArrowUp' || normKey === 'k') dy = -1;
-    else if (key === 'ArrowDown' || normKey === 'j') dy = 1;
-    else if (key === 'ArrowLeft' || normKey === 'h') dx = -1;
-    else if (key === 'ArrowRight' || normKey === 'l') dx = 1;
-    else return;
-
-    const nextX = player.x + dx;
-    const nextY = player.y + dy;
-
-    if (maze[nextY]?.[nextX]) {
-      if (!maze[nextY][nextX].isWall) {
-        // Successful Move
-        const nextPlayer = { ...player, x: nextX, y: nextY };
-        setPlayer(nextPlayer);
-
-        const nextStep = stepCounter + 1;
-        setStepCounter(nextStep);
-
-        // Check labyrinth shift story event
-        if (level === 1 && nextStep === 10 && !shiftEventTriggered) {
-          setShiftEventTriggered(true);
-          setShowLabyrinthShift(true);
-        }
-
-        // Random atmospheric/ambient events
-        if (random() < AMBIENT_EVENT_CHANCE) {
-          triggerAmbientEvent();
-        }
-
-        // Update Vision
-        const nextFog = calculateFogOfWar(nextX, nextY, maze, fogOfWar);
-        setFogOfWar(nextFog);
-
-        // Monster AI moves
-        const updatedMonsters = moveMonsters(monsters, nextFog, maze, nextX, nextY);
-        setMonsters(updatedMonsters);
-
-        // Resolve encounters
-        checkAllEncounters(nextPlayer, updatedMonsters);
-      } else {
-        // Hit wall (for wall hugger achievement)
-        const nextWallHug = wallHugCounter + 1;
-        setWallHugCounter(nextWallHug);
-        if (nextWallHug >= 50) {
-          unlockAchievement('wall_hugger');
-        }
-      }
-    }
+    // Hilfe, Einstellungen usw. offen → keine Bewegung
+    if (activeOverlay) return;
+    dispatch((s) => movePlayer(s, key));
   };
 
-  const triggerAmbientEvent = () => {
-    const events = getAmbientEvents();
-    const event = events[randomInt(events.length)];
+  const handleCombatEnd = (result: 'win' | 'lose', finalPlayer: Player, defeatedEnemy: EnemyTemplate | null) =>
+    dispatch((s) => endCombat(s, result, finalPlayer, defeatedEnemy));
 
-    if (event.type === 'sound') {
-      synth.playSound(event.value);
-    } else if (event.type === 'text') {
-      setAmbientText(`"${event.value}"`);
-      setAmbientFade(true);
-      setTimeout(() => {
-        setAmbientFade(false);
-        setAmbientText(null);
-      }, 5000);
-    }
-  };
+  const syncLogs = () => setLogs(loadSave().combatLog);
 
-  const checkAllEncounters = (
-    currentPlayer: Player,
-    currentMonsters: typeof monsters
-  ) => {
-    // 1. Trap Check
-    const trapIdx = traps.findIndex((t) => !t.triggered && currentPlayer.x === t.x && currentPlayer.y === t.y);
-    if (trapIdx !== -1) {
-      setTraps(traps.map((t, i) => (i === trapIdx ? { ...t, triggered: true } : t)));
-      setTrapPending(true);
-      triggerTrapEvent(currentPlayer);
-      return;
-    }
+  // --- Meldungsbildschirme aus dem Laufzustand ------------------------------------
 
-    // 2. Monster Check
-    const monsterIdx = currentMonsters.findIndex((m) => m.x === currentPlayer.x && m.y === currentPlayer.y);
-    if (monsterIdx !== -1) {
-      // Genau dieses Monster wird zum Kampfgegner
-      setCurrentEnemy(currentMonsters[monsterIdx].data);
-
-      // Remove from map list
-      const nextMonsters = [...currentMonsters];
-      nextMonsters.splice(monsterIdx, 1);
-      setMonsters(nextMonsters);
-
-      // Start Combat Mode
-      setMode('combat');
-      return;
-    }
-
-    // 3. Journal Check
-    const journalIdx = journalEntries.findIndex((j) => j.x === currentPlayer.x && j.y === currentPlayer.y);
-    if (journalIdx !== -1) {
-      const entry = journalEntries[journalIdx];
-      const nextJournals = [...journalEntries];
-      nextJournals.splice(journalIdx, 1);
-      setJournalEntries(nextJournals);
-
-      // Record fragment found
-      const nextFound = new Set(foundEntriesThisLevel);
-      nextFound.add(entry.id);
-      setFoundEntriesThisLevel(nextFound);
-
-      if (nextFound.size === initialJournalCount) {
-        unlockAchievement('archivist');
-      }
-
-      setMessage({
-        title: `Tagebuchseite gefunden: ${entry.title}`,
-        text: `"${entry.text}"`,
-        buttonText: "Weiter",
-        callback: () => {
-          setMessage(null);
-          setMode('exploration');
-        },
-      });
-      setMode('message');
-      return;
-    }
-
-    // 4. Exit Check
-    if (currentPlayer.x === exit.x && currentPlayer.y === exit.y) {
-      if (currentMonsters.length === 0) {
-        handleLevelComplete();
-      }
-    }
-  };
-
-  // Triggering the Trap Probe
-  const triggerTrapEvent = (currPlayer: Player) => {
-    synth.playSound('trap');
-
-    const { rolls, success, damage } = resolveTrap(currPlayer);
-
-    setTimeout(() => {
-      if (success) {
-        setTrapEvent({
-          message: "Du bist der Falle geschickt ausgewichen! Glück gehabt.",
-          rolls,
-        });
-        unlockAchievement('lucky_escape');
-      } else {
-        setPlayer((prev) => ({ ...prev, ...applyDamageToHp(prev.hp, prev.boostHp, damage) }));
-
-        setTrapEvent({
-          message: `Ausweichen fehlgeschlagen! Die Falle schnappt zu und du verlierst <b class="text-red-400">${damage}</b> Lebenspunkte.`,
-          rolls,
-        });
-      }
-    }, 600);
-  };
-
-  // Close trap view & handle consequences
-  const handleCloseTrap = () => {
-    setTrapEvent(null);
-    setTrapPending(false);
-    if (player.hp <= 0) {
-      handleCombatEnd('lose', player, null);
+  // Bestätigen-Knopf der Meldungsbildschirme
+  const handleMessageAction = () => {
+    if (runRef.current.blocker?.type === 'death') {
+      if (onNewRun) onNewRun();
+      else window.location.reload();
     } else {
-      setMode('exploration');
+      dispatch(dismiss);
     }
   };
 
-  // Level transition
-  const handleLevelComplete = () => {
-    if (level === 1) unlockAchievement('level_2');
-    if (level === 4) unlockAchievement('level_5');
-    if (level === 9) unlockAchievement('level_10');
+  const message = messageFor(run);
 
-    const nextLvl = level + 1;
-    setLevel(nextLvl);
-    setKilledEnemiesThisLevel([]);
-
-    setMessage({
-      title: `EBENE ${level} GESÄUBERT`,
-      text: `Du hast die Präsenz auf dieser Ebene ausgelöscht. Ein flackernder Ausgang erscheint. Du stärkst dich und steigst tiefer hinab.`,
-      buttonText: `Weiter in die Tiefe (Ebene ${nextLvl})`,
-      callback: () => {
-        setMessage(null);
-        setupLevel(nextLvl);
-        setMode('exploration');
-      },
-    });
-    setMode('message');
-  };
-
-  // Resolve Combat outcomes
-  const handleCombatEnd = (
-    result: 'win' | 'lose',
-    finalPlayerState: Player,
-    defeatedEnemy: EnemyTemplate | null
-  ) => {
-    setCurrentEnemy(null);
-    if (result === 'win') {
-      const nextKilled = [...killedEnemiesThisLevel];
-      if (defeatedEnemy) {
-        nextKilled.push(defeatedEnemy);
-        setKilledEnemiesThisLevel(nextKilled);
-        
-        const nextKills = totalKillsThisRun + 1;
-        setTotalKillsThisRun(nextKills);
-        trackDefeatedEnemyType(defeatedEnemy.id);
-      }
-
-      // Restore health: half of missing HP, clean statuses
-      const { player: updatedPlayer, healed: healedAmt } = applyVictoryRecovery(finalPlayerState);
-      setPlayer(updatedPlayer);
-
-      const postCombatCallback = () => {
-        setMessage(null);
-        setMode('exploration');
-      };
-
-      // Check if all monsters on current level are cleared
-      // (monsters state was already spliced when starting combat)
-      if (monsters.length === 0) {
-        setMessage({
-          title: "Ebene gesäubert!",
-          text: "Alle Scheusale sind eliminiert! Ich glaube, es hat sich eine geheime Tür geöffnet!",
-          buttonText: "Zurück zur Erkundung",
-          callback: postCombatCallback,
-        });
-      } else {
-        setMessage({
-          title: "SIEG!",
-          text: `Du hast den Feind besiegt und <b>${healedAmt}</b> Lebenspunkte wiederhergestellt.`,
-          buttonText: "Zurück zur Erkundung",
-          callback: postCombatCallback,
-        });
-      }
-      setMode('message');
-    } else {
-      // Game Over: Incarnation reset
-      if (incarnationCount === 0) {
-        unlockAchievement('reborn');
-      }
-
-      recordDeath(totalKillsThisRun);
-
-      setMessage({
-        title: "MISSION GESCHEITERT",
-        text: `Deine Kräfte haben dich verlassen. Der Nexus fordert seinen Tribut. Dein Lauf endet hier.<br><br>Für deinen nächsten Versuch erhältst du einen Bonus von <b class="text-yellow-300">+${totalKillsThisRun} maximalen Lebenspunkten</b>, basierend auf den ${totalKillsThisRun} Monstern, die du in diesem Leben besiegt hast.`,
-        buttonText: "Neu starten",
-        callback: () => {
-          if (onNewRun) onNewRun();
-          else window.location.reload();
-        },
-      });
-      setMode('message');
-    }
-  };
-
-  // Check and update killed standard enemy types (to unlock exterminator)
-  const trackDefeatedEnemyType = (enemyId: string) => {
-    if (!enemyId) return;
-    if (recordDefeatedEnemyType(enemyId) >= getEnemyPool().length) {
-      unlockAchievement('exterminator');
-    }
-  };
-
-  // React side-effect to load logs on state updates
-  const syncLogs = () => {
-    setLogs(loadSave().combatLog);
-  };
+  const incarnationCount = run.incarnation;
 
   return (
     <div className="min-h-screen bg-black text-gray-200 flex flex-col justify-center items-center p-2 sm:p-4 font-tech">
@@ -462,14 +253,14 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
       {/* 2. Exploration Map view */}
       {mode === 'exploration' && (
         <ExplorationView
-          player={player}
-          level={level}
-          maze={maze}
-          fogOfWar={fogOfWar}
-          monsters={monsters}
-          exit={exit}
-          traps={traps}
-          journalEntries={journalEntries}
+          player={run.player}
+          level={run.level}
+          maze={run.maze}
+          fogOfWar={run.fog}
+          monsters={run.monsters}
+          exit={run.exit}
+          traps={run.traps}
+          journalEntries={run.journals}
           soundOn={soundOn}
           onToggleSound={handleToggleSound}
           onMove={handlePlayerMove}
@@ -482,11 +273,11 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
       )}
 
       {/* 3. Turn-based Combat screen */}
-      {mode === 'combat' && currentEnemy && (
+      {mode === 'combat' && run.blocker?.type === 'combat' && (
         <CombatScreen
-          initialPlayer={player}
-          initialEnemy={currentEnemy}
-          monstersLeft={monsters.length}
+          initialPlayer={run.player}
+          initialEnemy={run.blocker.enemy}
+          monstersLeft={run.monsters.length}
           soundOn={soundOn}
           onToggleSound={handleToggleSound}
           onOpenHelp={() => setActiveOverlay('help')}
@@ -502,7 +293,7 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
           title={message.title}
           text={message.text}
           buttonText={message.buttonText}
-          onAction={message.callback}
+          onAction={handleMessageAction}
         />
       )}
 
@@ -515,15 +306,15 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
       )}
       {activeOverlay === 'stats' && (
         <StatsOverlay
-          player={player}
-          level={level}
+          player={run.player}
+          level={run.level}
           onClose={() => setActiveOverlay(null)}
         />
       )}
       {activeOverlay === 'killList' && (
         <KillListOverlay
-          killedEnemies={killedEnemiesThisLevel}
-          level={level}
+          killedEnemies={run.killedThisLevel}
+          level={run.level}
           onClose={() => setActiveOverlay(null)}
         />
       )}
@@ -541,20 +332,18 @@ const App: React.FC<AppProps> = ({ onNewRun }) => {
       )}
 
       {/* Reality Warp story event overlay */}
-      {showLabyrinthShift && (
-        <LabyrinthShiftOverlay
-          onClose={() => {
-            setShowLabyrinthShift(false);
-          }}
-        />
-      )}
+      {run.shiftOverlay && <LabyrinthShiftOverlay onClose={() => dispatch(closeShift)} />}
 
       {/* Trap Trigger popup overlay */}
-      {trapEvent && (
+      {run.blocker?.type === 'trap' && run.blocker.revealed && (
         <TrapOverlay
-          message={trapEvent.message}
-          diceRolls={trapEvent.rolls}
-          onContinue={handleCloseTrap}
+          message={
+            run.blocker.success
+              ? 'Du bist der Falle geschickt ausgewichen! Glück gehabt.'
+              : `Ausweichen fehlgeschlagen! Die Falle schnappt zu und du verlierst <b class="text-red-400">${run.blocker.damage}</b> Lebenspunkte.`
+          }
+          diceRolls={run.blocker.rolls}
+          onContinue={() => dispatch(dismiss)}
         />
       )}
 
