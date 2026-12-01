@@ -311,3 +311,11 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   nach dem Sieg liegen, bis man das Feld erneut betrat. Jetzt wird er direkt nach dem Bestätigen des Siegs
   aufgehoben. Ebenenaufbau, Kampf und Erholung bleiben unverändert.
 - Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 14 von 150 Läufen mit diesem Fall.
+
+### Akku & Leerlauf (keine Regeländerung)
+- **Karte zeichnet nur bei Bedarf.** Vorher lief die Zeichenschleife immer mit voller Bildrate, auch wenn nichts
+  passierte. Jetzt: volle Rate, solange die Kamera fährt; 20 Bilder/s, wenn nur etwas pulsiert (Monster, Ausgang,
+  IDDQD-Schimmer); im Stillstand und im Hintergrund-Tab gar nicht. Gemessen im Stillstand: 60 → 0 Bilder/s,
+  Hauptthread ca. 15 % → 0 %. Das stehende Bild ist pixelgleich mit einem frisch gezeichneten.
+- **Audio-Engine schläft, wenn man sie nicht hört.** Bei stummem Ton und im Hintergrund-Tab wird der AudioContext
+  angehalten (vorher lief er stumm weiter); die Musik setzt danach an derselben Stelle fort.

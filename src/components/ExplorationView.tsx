@@ -111,6 +111,8 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animationFrameIdRef = useRef<number | null>(null);
+  /** Weckt die Zeichenschleife, wenn sie mangels Bewegung pausiert. */
+  const wakeRef = useRef<() => void>(() => {});
   const cameraRef = useRef({ x: player.x * 32, y: player.y * 32 });
 
   // References to keep loop variables fresh
@@ -135,6 +137,7 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
     exitRef.current = exit;
     trapsRef.current = traps;
     journalEntriesRef.current = journalEntries;
+    wakeRef.current();
   }, [player, maze, fogOfWar, monsters, exit, traps, journalEntries]);
 
   // Load images
@@ -212,8 +215,29 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
       buildTiles();
+      wake();
     };
-    resizeCanvas();
+
+    // Zeichnen nur bei Bedarf (schont Akku und Lüfter):
+    //  - volle Bildrate, solange die Kamera fährt oder gerade etwas passiert ist,
+    //  - PULSE_FPS, wenn nur noch etwas pulsiert (Monster, Ausgang, IDDQD),
+    //  - gar nicht, wenn das Bild stillsteht oder der Tab im Hintergrund liegt.
+    const PULSE_FPS = 20;
+    const SETTLE_MS = 1000; // nach jedem Wecken so lange durchzeichnen (Bilder laden nach)
+    let running = false;
+    let wokenAt = 0;
+    let lastDraw = 0;
+    const wake = () => {
+      wokenAt = performance.now();
+      if (running || document.hidden) return;
+      running = true;
+      animationFrameIdRef.current = requestAnimationFrame(renderLoop);
+    };
+    wakeRef.current = wake;
+    const onVisibility = () => {
+      if (!document.hidden) wake();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('resize', resizeCanvas);
 
     const drawPixelArtTile = (x: number, y: number, isWall: boolean, alpha: number) => {
@@ -224,6 +248,7 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
     };
 
     const renderLoop = () => {
+      const frameNow = performance.now();
       const p = playerRef.current;
       const m = mazeRef.current;
       const fow = fogOfWarRef.current;
@@ -232,15 +257,32 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
       const ts = trapsRef.current;
       const js = journalEntriesRef.current;
 
-      ctx.fillStyle = '#111827';
-      ctx.fillRect(0, 0, viewW, viewH);
-
       const targetX = p.x * tileSize;
       const targetY = p.y * tileSize;
 
+      // Kamera steht (näher als ein Gerätepixel am Ziel) und nichts ist frisch passiert:
+      // Dann pulsiert höchstens noch etwas – dafür reicht eine niedrige Bildrate.
+      const cameraMoving =
+        Math.abs(targetX - cameraRef.current.x) * dpr >= 0.5 || Math.abs(targetY - cameraRef.current.y) * dpr >= 0.5;
+      const settled = !cameraMoving && frameNow - wokenAt > SETTLE_MS;
+      if (settled && frameNow - lastDraw < 1000 / PULSE_FPS - 2) {
+        animationFrameIdRef.current = requestAnimationFrame(renderLoop);
+        return;
+      }
+      lastDraw = frameNow;
+      let pulsing = false;
+
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, viewW, viewH);
+
       // Camera interpolation
-      cameraRef.current.x += (targetX - cameraRef.current.x) * 0.1;
-      cameraRef.current.y += (targetY - cameraRef.current.y) * 0.1;
+      if (cameraMoving) {
+        cameraRef.current.x += (targetX - cameraRef.current.x) * 0.1;
+        cameraRef.current.y += (targetY - cameraRef.current.y) * 0.1;
+      } else {
+        cameraRef.current.x = targetX;
+        cameraRef.current.y = targetY;
+      }
 
       // Auf ganze Gerätepixel runden → keine Haarlinien zwischen Kacheln
       const offsetX = Math.round((viewW / 2 - cameraRef.current.x) * dpr) / dpr;
@@ -265,6 +307,7 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
 
       // Draw exit if visible and all monsters defeated
       if (ms.length === 0 && fow[ex.y] && fow[ex.y][ex.x] && fow[ex.y][ex.x].visible) {
+        pulsing = true;
         const glow = Math.abs(Math.sin(Date.now() / 400)) * 10 + 5;
         ctx.shadowColor = '#67e8f9';
         ctx.shadowBlur = glow;
@@ -293,6 +336,7 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
         const mx = monster.x * tileSize;
         const my = monster.y * tileSize;
         const elite = !!monster.data.isElite;
+        if (!reducedMotion()) pulsing = true;
 
         // Bedrohungs-Schimmer unter dem Monster (pulsiert leicht)
         const pulse = reducedMotion() ? 0.5 : 0.35 + Math.abs(Math.sin(Date.now() / 600 + monster.x)) * 0.25;
@@ -322,6 +366,7 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
       // Draw player (IDDQD: goldener Schimmer)
       if (playerImageRef.current?.complete) {
         if (p.godMode) {
+          if (!reducedMotion()) pulsing = true;
           ctx.shadowColor = '#facc15';
           ctx.shadowBlur = 10 + (reducedMotion() ? 0 : Math.abs(Math.sin(Date.now() / 300)) * 8);
         }
@@ -331,12 +376,20 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
 
       ctx.restore();
 
+      // Steht alles still, endet die Schleife hier; wake() startet sie wieder.
+      if ((settled && !pulsing) || document.hidden) {
+        running = false;
+        animationFrameIdRef.current = null;
+        return;
+      }
       animationFrameIdRef.current = requestAnimationFrame(renderLoop);
     };
 
-    renderLoop();
+    resizeCanvas();
 
     return () => {
+      wakeRef.current = () => {};
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', resizeCanvas);
       if (animationFrameIdRef.current) {
         cancelAnimationFrame(animationFrameIdRef.current);

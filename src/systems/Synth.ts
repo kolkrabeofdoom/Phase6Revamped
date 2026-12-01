@@ -55,8 +55,31 @@ export class SynthSystem {
         data[i] = Math.random() * 2 - 1;
       }
       this.whiteNoiseBuffer = buffer;
+
+      // Stumm oder im Hintergrund soll die Audio-Engine nicht weiterlaufen (Akku).
+      document.addEventListener('visibilitychange', () => this.syncPower());
+      this.syncPower();
     } catch (e) {
       console.error("Web Audio API is not supported in this browser:", e);
+    }
+  }
+
+  /**
+   * Audio-Engine nur laufen lassen, wenn man sie auch hört: Ton an und Tab sichtbar.
+   * Sonst wird der Kontext angehalten (die Musik setzt danach an derselben Stelle fort).
+   */
+  private syncPower(): void {
+    if (!this.audioCtx) return;
+    const shouldRun = this.soundEnabled && !document.hidden;
+    if (shouldRun) {
+      if (this.audioCtx.state === 'suspended') void this.audioCtx.resume();
+      if (this.musicState.isPlaying && this.musicState.intervalId === null) this.scheduler();
+    } else {
+      if (this.musicState.intervalId !== null) {
+        clearTimeout(this.musicState.intervalId);
+        this.musicState.intervalId = null;
+      }
+      if (this.audioCtx.state === 'running') void this.audioCtx.suspend();
     }
   }
 
@@ -88,10 +111,6 @@ export class SynthSystem {
     this.init();
     if (!this.audioCtx || !this.masterGain) return false;
 
-    if (this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume();
-    }
-
     const wasEnabled = this.masterGain.gain.value > 0;
     if (wasEnabled) {
       this.masterGain.gain.value = 0;
@@ -104,6 +123,7 @@ export class SynthSystem {
         this.playMusic(true);
       }
     }
+    this.syncPower();
     return this.soundEnabled;
   }
 
@@ -309,6 +329,11 @@ export class SynthSystem {
 
   private scheduler() {
     if (!this.musicState.isPlaying || !this.audioCtx) return;
+    if (document.hidden) {
+      // Im Hintergrund ruht die Musik; syncPower() startet den Taktgeber wieder
+      this.musicState.intervalId = null;
+      return;
+    }
     const scheduleAheadTime = 0.1;
     const noteTime = (125 - (this.musicState.level * 5)) / 1000.0;
 
