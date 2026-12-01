@@ -7,15 +7,15 @@ import type {
   Achievement,
   GameMode,
 } from './types/game';
-import { random, randomInt, shuffle } from './utils/random';
+import { random, randomInt } from './utils/random';
 import {
   getPlayerBase,
   getInitialAchievements,
   getEnemyPool,
-  getJournalData,
   getAmbientEvents,
 } from './data/gameData';
-import { MazeGenerator } from './systems/Maze';
+import { calculateFogOfWar, generateLevel, moveMonsters, AMBIENT_EVENT_CHANCE } from './rules/level';
+import { applyDamageToHp, applyVictoryRecovery, resolveTrap } from './rules/combat';
 import { SynthSystem } from './systems/Synth';
 
 // Components
@@ -160,149 +160,16 @@ const App: React.FC = () => {
 
   // Start Level Setup
   const setupLevel = (nextLevel: number) => {
-    const mazeWidth = 31;
-    const mazeHeight = 21;
-    const generatedMaze = MazeGenerator.generate(mazeWidth, mazeHeight);
-
-    const px = 1;
-    const py = 1;
-
-    const ex = mazeWidth - 2;
-    const ey = mazeHeight - 2;
-
-    // Vision setup
-    const initialFog = Array.from({ length: generatedMaze.length }, () =>
-      Array.from({ length: generatedMaze[0].length }, () => ({ revealed: false, visible: false }))
-    );
-    const fog = calculateFogOfWar(px, py, generatedMaze, initialFog);
-
-    // Spawn Monsters
-    const monsterCount = 5 + Math.floor(nextLevel * 1.2);
-    const enemyTemplates = getEnemyPool();
-    const spawnedMonsters = [];
-    const eliteChance = 0.10 + (nextLevel * 0.05);
-
-    for (let i = 0; i < monsterCount; i++) {
-      let x = 0, y = 0;
-      let posOk = false;
-      let attempts = 0;
-      while (!posOk && attempts < 200) {
-        x = randomInt(mazeWidth - 2) + 1;
-        y = randomInt(mazeHeight - 2) + 1;
-        const cell = generatedMaze[y]?.[x];
-        const isNearPlayer = Math.abs(x - px) < 5 && Math.abs(y - py) < 5;
-        if (cell && !cell.isWall && !isNearPlayer) {
-          posOk = true;
-        }
-        attempts++;
-      }
-      if (posOk) {
-        const baseEnemy = enemyTemplates[randomInt(enemyTemplates.length)];
-        const monsterData = JSON.parse(JSON.stringify(baseEnemy));
-        if (random() < eliteChance) {
-          monsterData.name = `Elite ${monsterData.name}`;
-          monsterData.hp = Math.ceil(monsterData.hp * 1.5);
-          monsterData.maxHp = Math.ceil(monsterData.maxHp * 1.5);
-          monsterData.skill += 1;
-          monsterData.waffe.wunden += 1;
-          monsterData.isElite = true;
-          const [s, f] = monsterData.stressValue.split('/').map(Number);
-          monsterData.stressValue = `${s + 1}/${f + 1}`;
-        }
-        spawnedMonsters.push({ x, y, data: monsterData });
-      }
-    }
-
-    // Spawn Journal Fragments
-    const journalPool = getJournalData();
-    const entriesToSpawn = nextLevel > 1
-      ? shuffle(journalPool.higherLevels).slice(0, 5)
-      : journalPool.level1;
-
-    const spawnedJournals: { x: number; y: number; id: number; title: string; text: string }[] = [];
-    for (const entry of entriesToSpawn) {
-      let x = 0, y = 0;
-      let posOk = false;
-      let attempts = 0;
-      while (!posOk && attempts < 200) {
-        x = randomInt(mazeWidth - 2) + 1;
-        y = randomInt(mazeHeight - 2) + 1;
-        const cell = generatedMaze[y]?.[x];
-        const isNearPlayer = Math.abs(x - px) < 8 && Math.abs(y - py) < 8;
-        const isExistingJournal = spawnedJournals.some((j) => j.x === x && j.y === y);
-        if (cell && !cell.isWall && !isNearPlayer && !isExistingJournal) {
-          posOk = true;
-        }
-        attempts++;
-      }
-      if (posOk) {
-        spawnedJournals.push({ x, y, ...entry });
-      }
-    }
-
-    // Spawn Traps
-    const trapCount = nextLevel + 1;
-    const spawnedTraps: { x: number; y: number; triggered: boolean }[] = [];
-    for (let i = 0; i < trapCount; i++) {
-      let x = 0, y = 0;
-      let posOk = false;
-      let attempts = 0;
-      while (!posOk && attempts < 200) {
-        x = randomInt(mazeWidth - 2) + 1;
-        y = randomInt(mazeHeight - 2) + 1;
-        const cell = generatedMaze[y]?.[x];
-        const isPlayerStart = x === px && y === py;
-        const isExistingTrap = spawnedTraps.some((t) => t.x === x && t.y === y);
-        if (cell && !cell.isWall && !isPlayerStart && !isExistingTrap) {
-          posOk = true;
-        }
-        attempts++;
-      }
-      if (posOk) {
-        spawnedTraps.push({ x, y, triggered: false });
-      }
-    }
-
-    setMaze(generatedMaze);
-    setFogOfWar(fog);
-    setMonsters(spawnedMonsters);
-    setJournalEntries(spawnedJournals);
-    setTraps(spawnedTraps);
-    setExit({ x: ex, y: ey });
-    setPlayer((prev) => ({ ...prev, x: px, y: py }));
+    const lvl = generateLevel(nextLevel);
+    setMaze(lvl.maze);
+    setFogOfWar(lvl.fog);
+    setMonsters(lvl.monsters);
+    setJournalEntries(lvl.journals);
+    setTraps(lvl.traps);
+    setExit(lvl.exit);
+    setPlayer((prev) => ({ ...prev, x: lvl.start.x, y: lvl.start.y }));
     setFoundEntriesThisLevel(new Set());
-    setInitialJournalCount(spawnedJournals.length);
-  };
-
-  // Vision Raycasting Helper
-  const calculateFogOfWar = (
-    px: number,
-    py: number,
-    currentMaze: MazeCell[][],
-    currentFog: { revealed: boolean; visible: boolean }[][]
-  ) => {
-    const visionRadius = 4;
-    const h = currentMaze.length;
-    const w = currentMaze[0].length;
-
-    // Reset visibility, preserve revealed
-    const nextFog = currentFog.map((row) =>
-      row.map((cell) => ({ revealed: cell.revealed, visible: false }))
-    );
-
-    for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 180) {
-      for (let dist = 0; dist < visionRadius; dist += 0.5) {
-        const checkX = Math.round(px + dist * Math.cos(angle));
-        const checkY = Math.round(py + dist * Math.sin(angle));
-        if (checkX < 0 || checkX >= w || checkY < 0 || checkY >= h) break;
-        if (nextFog[checkY] && nextFog[checkY][checkX]) {
-          nextFog[checkY][checkX].visible = true;
-          nextFog[checkY][checkX].revealed = true;
-        }
-        if (currentMaze[checkY]?.[checkX]?.isWall) break;
-      }
-    }
-    return nextFog;
+    setInitialJournalCount(lvl.journals.length);
   };
 
   // Start exploration from Intro screen
@@ -347,7 +214,7 @@ const App: React.FC = () => {
         }
 
         // Random atmospheric/ambient events
-        if (random() < 0.05) {
+        if (random() < AMBIENT_EVENT_CHANCE) {
           triggerAmbientEvent();
         }
 
@@ -356,33 +223,7 @@ const App: React.FC = () => {
         setFogOfWar(nextFog);
 
         // Monster AI moves
-        const updatedMonsters = monsters.map((monster) => {
-          const isMonsterVisible = nextFog[monster.y]?.[monster.x]?.visible;
-          let mNextX = monster.x;
-          let mNextY = monster.y;
-
-          if (isMonsterVisible) {
-            const mDx = nextX - monster.x;
-            const mDy = nextY - monster.y;
-            if (Math.abs(mDx) > Math.abs(mDy)) {
-              mNextX += Math.sign(mDx);
-            } else {
-              mNextY += Math.sign(mDy);
-            }
-            if (maze[mNextY]?.[mNextX] && !maze[mNextY][mNextX].isWall) {
-              return { ...monster, x: mNextX, y: mNextY };
-            }
-          } else if (random() < 0.25) {
-            const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-            const [rndDx, rndDy] = directions[randomInt(4)];
-            mNextX += rndDx;
-            mNextY += rndDy;
-            if (maze[mNextY]?.[mNextX] && !maze[mNextY][mNextX].isWall) {
-              return { ...monster, x: mNextX, y: mNextY };
-            }
-          }
-          return monster;
-        });
+        const updatedMonsters = moveMonsters(monsters, nextFog, maze, nextX, nextY);
         setMonsters(updatedMonsters);
 
         // Resolve encounters
@@ -485,29 +326,7 @@ const App: React.FC = () => {
   const triggerTrapEvent = (currPlayer: Player) => {
     synth.playSound('trap');
 
-    const dodgeTarget = 10;
-    const dodgeVal = Math.ceil((currPlayer.schnelligkeit + currPlayer.geschick) / 2);
-
-    // Roll dice manually for the trap overlay
-    const rolls: { value: number; isExploded: boolean }[] = [];
-    let maxRoll = 0;
-
-    for (let i = 0; i < dodgeVal; i++) {
-      let rollVal = 0;
-      let isFirst = true;
-      let roll;
-      do {
-        roll = randomInt(6) + 1;
-        rollVal += roll;
-        rolls.push({ value: roll, isExploded: !isFirst });
-        isFirst = false;
-      } while (roll === 6);
-      if (rollVal > maxRoll) {
-        maxRoll = rollVal;
-      }
-    }
-
-    const success = maxRoll >= dodgeTarget;
+    const { rolls, success, damage } = resolveTrap(currPlayer);
 
     setTimeout(() => {
       if (success) {
@@ -517,20 +336,7 @@ const App: React.FC = () => {
         });
         unlockAchievement('lucky_escape');
       } else {
-        const damage = Math.ceil(currPlayer.maxHp / 4);
-        setPlayer((prev) => {
-          let hp = prev.hp;
-          let boostHp = prev.boostHp;
-          let remaining = damage;
-
-          if (boostHp > 0) {
-            const toBoost = Math.min(remaining, boostHp);
-            boostHp -= toBoost;
-            remaining -= toBoost;
-          }
-          hp = Math.max(0, hp - remaining);
-          return { ...prev, hp, boostHp };
-        });
+        setPlayer((prev) => ({ ...prev, ...applyDamageToHp(prev.hp, prev.boostHp, damage) }));
 
         setTrapEvent({
           message: `Ausweichen fehlgeschlagen! Die Falle schnappt zu und du verlierst <b class="text-red-400">${damage}</b> Lebenspunkte.`,
@@ -592,19 +398,8 @@ const App: React.FC = () => {
         trackDefeatedEnemyType(defeatedEnemy.id);
       }
 
-      // Restore health: half of missing HP
-      const updatedPlayer = { ...finalPlayerState };
-      const missingHp = updatedPlayer.maxHp - updatedPlayer.hp;
-      const healedAmt = Math.ceil(missingHp / 2);
-      updatedPlayer.hp = Math.min(updatedPlayer.maxHp, updatedPlayer.hp + healedAmt);
-
-      // Clean statuses
-      updatedPlayer.boostHp = 0;
-      updatedPlayer.blutend = 0;
-      updatedPlayer.geschockt = 0;
-      updatedPlayer.korrodiert = 0;
-      updatedPlayer.isBraced = false;
-
+      // Restore health: half of missing HP, clean statuses
+      const { player: updatedPlayer, healed: healedAmt } = applyVictoryRecovery(finalPlayerState);
       setPlayer(updatedPlayer);
 
       const postCombatCallback = () => {

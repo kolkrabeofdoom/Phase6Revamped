@@ -68,6 +68,16 @@ Der Server läuft standardmäßig unter [http://localhost:5173/](http://localhos
 npm run build
 ```
 
+### 4. Tests
+```bash
+npm test                    # Regeltests + Golden Master
+npm run test:watch          # Tests im Watch-Modus
+```
+
+### Reproduzierbare Läufe (Seed)
+Mit `?seed=…` in der URL läuft das Spiel deterministisch, z. B. `http://localhost:5173/?seed=1337`
+oder `?seed=kolkrabe`. Gleicher Seed + gleiche Eingaben = gleicher Lauf. Ohne Seed wird wie bisher zufällig gewürfelt.
+
 ---
 
 ## 🧠 Spielmechanik & Werte
@@ -78,6 +88,26 @@ npm run build
 
 ---
 
+## 🔒 Regelwerk-Schutz
+
+Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch abgesichert:
+
+- **`src/rules/`** enthält alle Regelberechnungen als reine Funktionen (Würfel, Proben, Schaden, Stress & Eigenarten,
+  Statuseffekte, Beute, Fallen, Ebenen-Aufbau, Sicht, Monsterbewegung). Die UI ruft nur noch diese Funktionen auf.
+- **`src/utils/random.ts`** ist die einzige Zufallsquelle des Spiels (Standard `Math.random`, mit Seed mulberry32).
+  Das Audio-Rauschen des Synthesizers nutzt bewusst eine eigene Quelle.
+- **Regeltests** (`tests/*.test.ts`) beschreiben jede Regel ausdrücklich, z. B. „6+5 = 11 ist kritisch“ oder
+  „Rastlosigkeit kostet genau 2 LP“.
+- **Golden Master** (`tests/golden-master.test.ts`) spielt für 500 Seeds einen festen Ablauf durch und vergleicht
+  das Ergebnis mit eingefrorenen Prüfsummen in `tests/__golden__/`. Jede Änderung an einer Regel – oder an der
+  Reihenfolge der Zufallswürfe – lässt diesen Test scheitern.
+- **CI** (GitHub Actions) führt Lint, Tests und Build bei jedem Push aus.
+
+> ⚠️ `npm run test:update-golden` friert das Verhalten neu ein. Nur benutzen, wenn eine Änderung am Verhalten
+> ausdrücklich gewollt ist, und im Commit begründen.
+
+---
+
 ## 🩹 Änderungsprotokoll
 
 ### Bugfixes (Code wich vom Regelwerk ab)
@@ -85,3 +115,10 @@ npm run build
 - **Rastlosigkeit:** Die Eigenart zog effektiv bis zu 4 statt 2 Lebenspunkte ab. Jetzt wie beschrieben −2 LP.
 - **Doppelte Abläufe:** Intro und Stresstest liefen im Entwicklungsmodus doppelt, der Gegnerzug wurde pro Runde zweimal eingeplant. Ursache waren Seiteneffekte (Zufallswürfe, Logs, Timer) in React-State-Updatern. Diese laufen jetzt außerhalb, der Gegnerzug wird garantiert nur einmal eingeplant.
 - **Bewegung hinter Popups:** Während Fallen-, Hilfe- oder Labyrinth-Overlay offen war, konnte man weiterlaufen und neue Begegnungen auslösen. Die Bewegung ist jetzt gesperrt, solange ein Overlay offen ist.
+
+### Regelkern & Absicherung
+- Regelberechnungen aus `App.tsx` und `CombatScreen.tsx` nach `src/rules/` verschoben – Zeile für Zeile, ohne
+  Regeländerung. Nachgewiesen per Differenztest: Alte und neue Version liefen im Browser mit identischem
+  Zufallsstrom und lieferten identische Kampfprotokolle, Endzustände und Erkundungsverläufe.
+- Seedbarer Zufallsgenerator, `?seed=` URL-Parameter.
+- Vitest mit Regeltests und Golden Master, CI-Workflow.

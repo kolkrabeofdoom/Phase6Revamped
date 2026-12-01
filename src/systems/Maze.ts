@@ -1,4 +1,5 @@
 import type { MazeCell } from '../types/game';
+import { random } from '../utils/random';
 
 export class MazeGenerator {
   public static generate(width: number, height: number): MazeCell[][] {
@@ -40,7 +41,7 @@ export class MazeGenerator {
 
       if (neighbors.length > 0) {
         stack.push(current);
-        const chosen = neighbors[Math.floor(Math.random() * neighbors.length)];
+        const chosen = neighbors[Math.floor(random() * neighbors.length)];
         maze[chosen.wallY][chosen.wallX].isWall = false;
         maze[chosen.y][chosen.x] = { isWall: false, visited: true };
         stack.push({ x: chosen.x, y: chosen.y });

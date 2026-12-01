@@ -1,4 +1,5 @@
 import React from 'react';
+import { getSeed } from '../../utils/random';
 import type { Player } from '../../types/game';
 
 interface StatsOverlayProps {
@@ -24,6 +25,9 @@ export const StatsOverlay: React.FC<StatsOverlayProps> = ({ player, level, onClo
         <div className="grid grid-cols-2 gap-2 text-sm font-mono mb-4">
           <div className="bg-black/35 p-2"><span className="text-gray-400">NAME:</span> <span className="text-white font-bold">{player.name}</span></div>
           <div className="bg-black/35 p-2"><span className="text-gray-400">EBENE:</span> <span className="text-white font-bold">{level}</span></div>
+          {getSeed() !== null && (
+            <div className="bg-black/35 p-2 col-span-2"><span className="text-gray-400">SEED:</span> <span className="text-white font-bold">{getSeed()}</span></div>
+          )}
           <div className="bg-black/35 p-2">
             <span className="text-gray-400">LEBENSPUNKTE:</span>{' '}
             <span className="text-blue-400 font-bold">

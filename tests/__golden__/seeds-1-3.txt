@@ -1,0 +1,89 @@
+=== Seed 1 ===
+L1 maze=493eba7f65ce
+L1 monsters=gespenst@13,14 kultist@24,1 kultist@19,1 ausgeburt*@11,7 ausgeburt@27,11 ausgeburt@21,6
+L1 journals=1@6,13 2@2,11 3@29,19 4@1,17 5@29,12
+L1 traps=16,1 7,3
+L1 moved=13,14 24,1 19,1 11,6 26,11 21,6
+L2 maze=57de61c574a7
+L2 monsters=leiche@21,19 leiche@27,15 ausgeburt*@9,4 gespenst@3,7 leiche@20,5 kriecher@16,19 kultist@19,7
+L2 journals=6@29,17 9@13,5 8@23,1 7@3,17 10@20,17
+L2 traps=27,2 27,13 12,19
+L2 moved=21,17 27,15 8,5 2,7 23,5 17,18 18,7
+L5 maze=10c2713f345a
+L5 monsters=kultist@1,7 gespenst@21,2 kultist@7,19 kultist@25,13 kriecher@29,9 vampir@19,17 gespenst*@25,13 leiche*@7,17 vampir@17,1 kultist@9,18 kriecher*@3,14
+L5 journals=7@9,7 6@22,13 10@20,1 8@27,16 9@5,12
+L5 traps=29,8 27,11 13,1 11,9 10,1 21,1
+L5 moved=1,7 21,2 6,19 23,13 29,8 18,17 25,13 6,17 17,2 9,18 3,14
+F leiche hp=8 stress=5/7 dodge=false atk=4/0->3 onHit=false channel=false eatk=2/0->0 loot=- weapon=- player=10/10
+F leiche* hp=12 stress=16/8 dodge=false atk=2/0->1 onHit=true channel=false eatk=3/0->0 loot=adrenaline weapon=- player=10/10
+F kultist hp=8 stress=5/9 dodge=false atk=1/0->0 onHit=false channel=false eatk=1/0->0 loot=- weapon=- player=10/10
+F kultist* hp=12 stress=5/10:Rastlosigkeit dodge=false atk=1/0->0 onHit=false channel=false eatk=1/1->2 loot=- weapon=- player=7/8
+F gespenst hp=10 stress=10/10 dodge=true atk=2/0->2 onHit=false channel=false eatk=3/0->0 loot=- weapon=- player=8/8
+F gespenst* hp=15 stress=8/10 dodge=true atk=2/0->2 onHit=false channel=false eatk=1/0->0 loot=- weapon=- player=8/8
+F ausgeburt hp=10 stress=16/10 dodge=false atk=2/1->3 onHit=false channel=false eatk=0/0->0 loot=- weapon=- player=8/8
+F ausgeburt* hp=15 stress=8/10 dodge=false atk=1/2->3 onHit=false channel=false eatk=2/1->2 loot=- weapon=- player=7/8
+F kriecher hp=6 stress=5/10 dodge=false atk=1/1->1 onHit=false channel=false eatk=1/0->0 loot=- weapon=Feuerwehraxt player=7/8
+F kriecher* hp=9 stress=11/10 dodge=false atk=2/0->0 onHit=false channel=false eatk=1/1->2 loot=- weapon=- player=6/8
+F vampir hp=8 stress=9/10 dodge=false atk=4/0->3 onHit=false channel=false eatk=0/1->1 loot=- weapon=- player=6/8
+F vampir* hp=18 stress=4/10 dodge=false atk=3/1->3 onHit=false channel=false eatk=0/0->0 loot=- weapon=Machete player=7/8
+T 5-2 7-2 4-2 9-2 5-2
+
+=== Seed 2 ===
+L1 maze=f90cb4bc5030
+L1 monsters=vampir@13,18 gespenst@25,3 vampir@5,6 leiche@9,17 vampir*@23,8 kriecher*@22,1
+L1 journals=1@26,1 2@27,2 3@19,11 4@15,1 5@27,3
+L1 traps=19,9 20,1
+L1 moved=13,18 24,3 5,6 10,17 21,9 22,1
+L2 maze=0c88e479a42a
+L2 monsters=ausgeburt*@11,13 kultist@27,13 leiche*@21,3 kultist@17,9 kriecher@15,17 kriecher@13,19 ausgeburt@27,3
+L2 journals=7@20,19 9@13,14 10@1,13 6@6,9 8@27,5
+L2 traps=5,14 23,11 5,16
+L2 moved=11,13 26,13 21,3 17,8 15,14 13,19 26,3
+L5 maze=d7111c88d825
+L5 monsters=leiche*@23,2 kultist*@25,7 kriecher@3,12 ausgeburt@27,11 ausgeburt@17,16 gespenst@29,9 kultist@29,13 leiche*@15,6 kriecher@9,13 vampir*@9,2 kultist*@9,4
+L5 journals=9@25,5 6@14,7 7@6,9 10@26,5 8@25,2
+L5 traps=19,9 4,19 26,17 3,1 7,2 7,15
+L5 moved=22,1 25,8 3,12 29,11 17,16 29,10 29,10 16,7 8,13 9,3 9,4
+F leiche hp=8 stress=9/7 dodge=false atk=1/0->0 onHit=false channel=false eatk=2/1->1 loot=- weapon=- player=10/10
+F leiche* hp=12 stress=22/8 dodge=false atk=3/2->4 onHit=false channel=false eatk=1/0->0 loot=adrenaline weapon=- player=10/10
+F kultist hp=8 stress=9/9 dodge=false atk=1/0->0 onHit=false channel=true eatk=2/0->0 loot=- weapon=- player=10/10
+F kultist* hp=12 stress=8/10:Paranoia dodge=false atk=3/0->1 onHit=false channel=false eatk=2/0->0 loot=- weapon=- player=10/10
+F gespenst hp=10 stress=15/10 dodge=false atk=1/0->1 onHit=false channel=false eatk=0/1->1 loot=- weapon=- player=10/10
+F gespenst* hp=15 stress=5/10 dodge=true atk=5/0->5 onHit=false channel=false eatk=1/3->6 loot=- weapon=- player=7/10
+F ausgeburt hp=10 stress=9/10 dodge=false atk=1/0->1 onHit=false channel=false eatk=2/0->0 loot=- weapon=Machete player=9/10
+F ausgeburt* hp=15 stress=5/10 dodge=false atk=5/0->5 onHit=true channel=false eatk=2/0->0 loot=- weapon=- player=10/10
+F kriecher hp=6 stress=11/10 dodge=false atk=3/0->1 onHit=false channel=false eatk=3/0->0 loot=- weapon=Feuerwehraxt player=10/10
+F kriecher* hp=9 stress=9/10 dodge=false atk=4/0->2 onHit=false channel=false eatk=2/0->0 loot=- weapon=- player=10/10
+F vampir hp=10 stress=10/10 dodge=false atk=3/0->2 onHit=false channel=false eatk=2/0->0 loot=- weapon=- player=10/10
+F vampir* hp=18 stress=11/10 dodge=false atk=2/0->1 onHit=false channel=false eatk=1/1->2 loot=- weapon=- player=9/10
+T 5-3 4-3 9-3 17+0 5-3
+
+=== Seed 3 ===
+L1 maze=3ed6863c7f6d
+L1 monsters=leiche@25,8 leiche@8,3 ausgeburt@7,1 vampir@12,19 kultist@9,7 kultist@23,1
+L1 journals=1@17,4 2@1,19 3@1,10 4@16,11 5@26,17
+L1 traps=17,19 5,11
+L1 moved=25,9 9,3 6,1 12,19 7,7 22,1
+L2 maze=8cdeb226d91b
+L2 monsters=gespenst@22,9 vampir@25,3 gespenst@28,15 leiche*@7,7 leiche@25,17 vampir@4,11 vampir@27,14
+L2 journals=7@17,11 6@9,19 9@9,18 10@21,7 8@11,8
+L2 traps=28,7 9,18 22,13
+L2 moved=22,9 25,2 28,15 7,7 26,17 5,11 27,15
+L5 maze=2e6ef7c564c7
+L5 monsters=kultist@6,17 vampir@29,5 gespenst*@11,8 gespenst@19,1 kriecher@23,10 kultist*@19,13 kriecher*@1,12 kultist*@15,13 gespenst*@17,6 kriecher@19,15 leiche*@14,7
+L5 journals=10@29,7 6@16,7 9@23,18 7@3,17 8@24,9
+L5 traps=14,13 3,11 13,5 28,17 7,12 26,17
+L5 moved=7,17 29,4 11,8 19,1 23,10 19,12 1,12 15,13 18,5 19,15 15,7
+F leiche hp=8 stress=5/7 dodge=false atk=3/0->2 onHit=true channel=false eatk=1/0->0 loot=- weapon=- player=10/10
+F leiche* hp=12 stress=5/8 dodge=false atk=0/0->0 onHit=false channel=false eatk=3/0->0 loot=- weapon=Streitkolben player=10/10
+F kultist hp=8 stress=11/9 dodge=false atk=3/1->2 onHit=false channel=true eatk=4/0->1 loot=- weapon=- player=10/10
+F kultist* hp=12 stress=5/10:Jähzorn dodge=false atk=1/0->0 onHit=false channel=false eatk=2/1->2 loot=stun_grenade weapon=- player=9/10
+F gespenst hp=10 stress=4/10 dodge=false atk=3/0->6 onHit=false channel=false eatk=1/0->0 loot=- weapon=Brechstange player=10/10
+F gespenst* hp=15 stress=7/10 dodge=false atk=3/1->8 onHit=false channel=false eatk=1/0->0 loot=- weapon=- player=10/10
+F ausgeburt hp=10 stress=14/10 dodge=false atk=1/0->2 onHit=false channel=false eatk=2/1->1 loot=- weapon=- player=10/10
+F ausgeburt* hp=15 stress=7/10 dodge=false atk=4/0->8 onHit=false channel=false eatk=3/0->2 loot=- weapon=- player=9/10
+F kriecher hp=6 stress=8/10 dodge=false atk=2/0->0 onHit=false channel=false eatk=2/0->0 loot=- weapon=- player=9/10
+F kriecher* hp=9 stress=15/10 dodge=false atk=3/0->2 onHit=false channel=false eatk=3/0->2 loot=- weapon=- player=8/10
+F vampir hp=10 stress=5/10 dodge=false atk=5/0->8 onHit=false channel=false eatk=1/2->2 loot=- weapon=- player=8/10
+F vampir* hp=18 stress=19/10 dodge=false atk=1/0->0 onHit=false channel=false eatk=1/1->2 loot=- weapon=- player=8/10
+T 5-3 5-3 4-3 5-3 5-3

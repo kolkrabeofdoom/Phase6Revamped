@@ -1,8 +1,38 @@
 import React, { useState, useEffect, useRef } from 'react';
-import type { Player, Enemy, EnemyTemplate, LogEntry, Weapon, Consumable } from '../types/game';
+import type { Player, Enemy, EnemyTemplate, LogEntry } from '../types/game';
 import { SynthSystem } from '../systems/Synth';
 import { SoundToggle } from './SoundToggle';
-import { random, randomInt } from '../utils/random';
+import { random } from '../utils/random';
+import { rollAttack, rollCheck } from '../rules/dice';
+import {
+  ADRENALINE_BOOST_HP,
+  AIM_BONUS_DICE,
+  addStatus,
+  applyDamageToHp,
+  applyStress,
+  calculateDamage,
+  createCombatEnemy,
+  getActionsAtTurnStart,
+  getAttackDice,
+  getAusweichenWert,
+  getChannelAttack,
+  getCounterAttackDice,
+  getDisarmDice,
+  getDodgeTarget,
+  getEffectiveProtection,
+  getEnemyAttack,
+  getMightyAttackDice,
+  getPlayerWunden,
+  isDisarmSuccessful,
+  parseStressValue,
+  rollChannelStart,
+  rollEliteLoot,
+  rollOnHit,
+  rollPassiveDodge,
+  STRESS_TEST_TARGET,
+  rollWeaponLoot,
+  tickStatusAtTurnStart,
+} from '../rules/combat';
 
 interface CombatScreenProps {
   initialPlayer: Player;
@@ -37,25 +67,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     hpAtCombatStart: initialPlayer.hp + initialPlayer.boostHp,
   });
 
-  const [enemy, setEnemy] = useState<Enemy>(() => {
-    const isElite = initialEnemy.isElite || false;
-    let hp = initialEnemy.hp;
-    let maxHp = initialEnemy.maxHp;
-    if (initialEnemy.name === "Vampir-Adel") {
-      // Dynamic HP for vampire based on player's max HP
-      hp = initialPlayer.maxHp;
-      maxHp = initialPlayer.maxHp;
-    }
-    return {
-      ...initialEnemy,
-      hp,
-      maxHp,
-      isElite,
-      isDisarmed: false,
-      isStunned: false,
-      isChanneling: false,
-    };
-  });
+  const [enemy, setEnemy] = useState<Enemy>(() => createCombatEnemy(initialEnemy, initialPlayer));
 
   const [isPlayerTurn, setIsPlayerTurn] = useState(true);
   const [isReacting, setIsReacting] = useState(false);
@@ -174,82 +186,33 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     }, 1000);
   }
 
-  // Roll dice engine with exploding 6s
-  function rollDice(numDice: number): { normalHits: number; criticalHits: number; rolls: { value: number; isExploded: boolean }[] } {
+  // Würfelwurf (Regeln in rules/dice.ts) + Anzeige
+  function rollDice(numDice: number) {
     synth.playSound('dice');
-    let normalHits = 0;
-    let criticalHits = 0;
-    const rolls: { value: number; isExploded: boolean }[] = [];
-
-    for (let i = 0; i < numDice; i++) {
-      let rollValue = 0;
-      let isFirstRoll = true;
-      let currentRoll;
-      do {
-        currentRoll = randomInt(6) + 1;
-        rollValue += currentRoll;
-        rolls.push({ value: currentRoll, isExploded: !isFirstRoll });
-        isFirstRoll = false;
-      } while (currentRoll === 6);
-
-      if (rollValue >= 11) {
-        criticalHits++;
-      } else if (rollValue >= 5) {
-        normalHits++;
-      }
-    }
-    setDiceRolls(rolls);
-    return { normalHits, criticalHits, rolls };
+    const result = rollAttack(numDice);
+    setDiceRolls(result.rolls);
+    return result;
   }
 
-  // Perform checks (max roll must be >= target)
+  // Probe (höchster Würfel muss Zielwert erreichen) + Anzeige/Log
   function performCheck(numDice: number, target: number): boolean {
     synth.playSound('dice');
-    let maxRoll = 0;
-    const rolls: { value: number; isExploded: boolean }[] = [];
-
-    for (let i = 0; i < numDice; i++) {
-      let currentRollValue = 0;
-      let roll;
-      let isFirstInChain = true;
-      do {
-        roll = randomInt(6) + 1;
-        currentRollValue += roll;
-        rolls.push({ value: roll, isExploded: !isFirstInChain });
-        isFirstInChain = false;
-      } while (roll === 6);
-      if (currentRollValue > maxRoll) {
-        maxRoll = currentRollValue;
-      }
-    }
-
-    setDiceRolls(rolls);
-    const successful = maxRoll >= target;
+    const result = rollCheck(numDice, target);
+    setDiceRolls(result.rolls);
     addLog(
-      `Probe gegen ${target}+: ${successful ? 'Erfolgreich' : 'Gescheitert'} (Max: ${maxRoll})`,
-      successful ? 'success' : 'danger'
+      `Probe gegen ${target}+: ${result.success ? 'Erfolgreich' : 'Gescheitert'} (Max: ${result.maxRoll})`,
+      result.success ? 'success' : 'danger'
     );
-    return successful;
+    return result.success;
   }
-
-  // Calculate dodge and defense
-  const getAusweichenWert = (p: Player) => Math.ceil((p.schnelligkeit + p.geschick) / 2);
-
-  const getEffectiveProtection = (c: Player | Enemy) => {
-    const isPlayer = 'korrodiert' in c;
-    const armorDebuff = isPlayer && (c as Player).korrodiert > 0 ? 1 : 0;
-    const baseProtection = c.schutz - armorDebuff;
-    return 'isBraced' in c && (c as Player).isBraced ? baseProtection * 2 : baseProtection;
-  };
 
   // Stress tests
   function performStressTest(stressValue: string) {
     if (player.vonGrauenErfasst) return;
     addLog('Du blickst in den Abgrund...', 'danger');
-    const [successStress, failStress] = stressValue.split('/').map(Number);
-    const diceToRoll = player.logik + player.willenskraft;
-    const stressTestSuccess = performCheck(diceToRoll, 5);
-    addStress(stressTestSuccess ? successStress : failStress);
+    const { success, fail } = parseStressValue(stressValue);
+    const stressTestSuccess = performCheck(player.logik + player.willenskraft, STRESS_TEST_TARGET);
+    addStress(stressTestSuccess ? success : fail);
   }
 
   function addStress(amount: number) {
@@ -257,66 +220,27 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     // ausführen, damit nichts doppelt gewürfelt oder protokolliert wird.
     const prev = playerRef.current;
     if (prev.vonGrauenErfasst) return;
-    {
-      const newStress = Math.min(prev.maxStress, prev.stress + amount);
-      let vonGrauenErfasst: boolean = prev.vonGrauenErfasst;
-      let eigenart = prev.eigenart;
-      let schnelligkeit = prev.schnelligkeit;
-      let geschick = prev.geschick;
-      let nahkampfSkill = prev.nahkampfSkill;
-      let bonusWunden = prev.bonusWunden;
-      let schutz = prev.schutz;
-      let maxAktionen = prev.maxAktionen;
-      let maxHp = prev.maxHp;
-      let hp = prev.hp;
-
-      addLog(`Du erleidest <b>${amount}</b> Stress.`, 'danger');
-
-      if (newStress >= prev.maxStress && !prev.vonGrauenErfasst) {
-        vonGrauenErfasst = true;
-        onUnlockAchievement('marked_by_horror');
-        addLog('<b>VON GRAUEN ERFASST!</b> Dein Verstand bricht.', 'danger');
-
-        // Apply a random Eigenart
-        const eigenartenPool = [
-          { name: "Paranoia", description: "Du bist übervorsichtig. (+2 Ausweichen, -1 Nahkampfskill)" },
-          { name: "Jähzorn", description: "Dein Zorn macht dich stark, aber unvorsichtig. (+1 Wunde bei allen Angriffen, -1 Schutz)" },
-          { name: "Rastlosigkeit", description: "Du kannst nicht stillhalten. (+1 Max. Aktion, -2 Lebenspunkte)" }
-        ];
-        const randomEigenart = eigenartenPool[randomInt(eigenartenPool.length)];
-        eigenart = randomEigenart;
-        addLog(`Neue Eigenart: <b>${randomEigenart.name}</b>.`, 'danger');
-
-        if (randomEigenart.name === "Paranoia") {
-          schnelligkeit += 2;
-          geschick += 2;
-          nahkampfSkill -= 1;
-        } else if (randomEigenart.name === "Jähzorn") {
-          bonusWunden = 1;
-          schutz -= 1;
-        } else if (randomEigenart.name === "Rastlosigkeit") {
-          maxAktionen += 1;
-          // Laut Eigenart-Beschreibung: -2 Lebenspunkte (vorher wurde doppelt abgezogen)
-          maxHp -= 2;
-          hp = Math.min(hp, maxHp);
-        }
-      }
-
-      const changes = {
-        stress: newStress,
-        vonGrauenErfasst,
-        eigenart,
-        schnelligkeit,
-        geschick,
-        nahkampfSkill,
-        bonusWunden,
-        schutz,
-        maxAktionen,
-        maxHp,
-        hp,
-      };
-      setPlayer((p) => ({ ...p, ...changes }));
+    addLog(`Du erleidest <b>${amount}</b> Stress.`, 'danger');
+    const { player: next, brokeDown, eigenart } = applyStress(prev, amount);
+    if (brokeDown && eigenart) {
+      onUnlockAchievement('marked_by_horror');
+      addLog('<b>VON GRAUEN ERFASST!</b> Dein Verstand bricht.', 'danger');
+      addLog(`Neue Eigenart: <b>${eigenart.name}</b>.`, 'danger');
     }
+    const changes = {
+      stress: next.stress,
+      vonGrauenErfasst: next.vonGrauenErfasst,
+      eigenart: next.eigenart,
+      schnelligkeit: next.schnelligkeit,
+      geschick: next.geschick,
+      nahkampfSkill: next.nahkampfSkill,
+      bonusWunden: next.bonusWunden,
+      schutz: next.schutz,
+      maxAktionen: next.maxAktionen,
+      maxHp: next.maxHp,
+      hp: next.hp,
+    };
+    setPlayer((p) => ({ ...p, ...changes }));
   }
 
   // Player Actions
@@ -324,8 +248,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     if (!isPlayerTurn || player.aktionen <= 0) return;
 
     setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1 }));
-    const diceMalus = player.geschockt > 0 ? player.geschockt : 0;
-    const diceToRoll = player.nahkampfSkill + player.waffe.schadenspotential + aimBonus - diceMalus;
+    const diceToRoll = getAttackDice(player, aimBonus);
     const attackType = aimBonus > 0 ? 'gezielten Angriff' : 'Angriff';
     addLog(`Du startest einen ${attackType}.`, 'player');
     setAimBonus(0);
@@ -339,7 +262,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     const { normalHits, criticalHits } = rollDice(diceToRoll);
     
     // Ghost dodge ability
-    if (enemy.ability?.type === 'passive_dodge' && random() < (enemy.ability.chance || 0)) {
+    if (rollPassiveDodge(enemy)) {
       addLog(`<b>${enemy.name}</b> löst sich auf und der Angriff geht ins Leere!`, 'system');
       synth.playSound('miss');
       checkNextAction(actionsLeft);
@@ -358,10 +281,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
     addLog(`Würfel: ${normalHits} normal, ${criticalHits} kritisch.`, 'system');
     
-    const wundePower = player.waffe.wunden + player.bonusWunden;
-    let totalDamage = criticalHits * wundePower;
-    const effectiveNormalHits = Math.max(0, normalHits - enemy.schutz);
-    totalDamage += effectiveNormalHits * wundePower;
+    const totalDamage = calculateDamage(normalHits, criticalHits, getPlayerWunden(player), enemy.schutz);
 
     if (totalDamage > 0) {
       if (isMighty && totalDamage > enemy.hp) {
@@ -377,8 +297,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       // Zufall & Seiteneffekte außerhalb des State-Updaters
       const target = enemyRef.current;
       const nextHp = Math.max(0, target.hp - totalDamage);
-      if (nextHp > 0 && target.ability?.type === 'on_hit' && random() < (target.ability.chance || 0)) {
-        if (target.ability.effect === 'corrode') {
+      if (nextHp > 0 && rollOnHit(target)) {
+        if (target.ability?.effect === 'corrode') {
           addLog(`Ätzender Schleim spritzt auf deine Rüstung!`, 'danger');
           const duration = target.ability.duration || 3;
           setPlayer((p) => ({
@@ -403,13 +323,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     if (!isPlayerTurn || player.aktionen <= 0) return;
     setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1 }));
 
-    const diceToRoll =
-      player.nahkampfSkill - 2 + player.waffe.schadenspotential + aimBonus - (player.geschockt > 0 ? player.geschockt : 0);
+    const diceToRoll = getDisarmDice(player, aimBonus);
     addLog(`Du versuchst zu entwaffnen.`, 'player');
     setAimBonus(0);
 
     const { normalHits, criticalHits } = rollDice(diceToRoll);
-    if (normalHits + criticalHits > enemy.schutz) {
+    if (isDisarmSuccessful(normalHits, criticalHits, enemy.schutz)) {
       synth.playSound('hit_player');
 
 
@@ -427,8 +346,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     if (!isPlayerTurn || player.aktionen < 2 || aimBonus > 0) return;
     setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 2 }));
 
-    const diceToRoll =
-      player.nahkampfSkill + player.waffe.schadenspotential + 3 - (player.geschockt > 0 ? player.geschockt : 0);
+    const diceToRoll = getMightyAttackDice(player);
     addLog(`Du holst zu einem gewaltigen Schlag aus!`, 'player');
     performPlayerAttack(diceToRoll, true, player.aktionen - 2);
   };
@@ -436,7 +354,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const handlePlayerAim = () => {
     if (!isPlayerTurn || player.aktionen <= 0 || aimBonus > 0) return;
     setPlayer((prev) => ({ ...prev, aktionen: prev.aktionen - 1 }));
-    setAimBonus(2);
+    setAimBonus(AIM_BONUS_DICE);
     addLog(`Du zielst... (+2 Würfel).`, 'player');
   };
 
@@ -458,7 +376,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       synth.playSound('use_adrenaline');
       setPlayer((prev) => ({
         ...prev,
-        boostHp: prev.boostHp + 5,
+        boostHp: prev.boostHp + ADRENALINE_BOOST_HP,
         consumable: null,
       }));
       addLog('Ein Schuss Adrenalin! Du erhältst temporäre Lebenspunkte.', 'success');
@@ -521,11 +439,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       addLog(`<b>${currentEnemyState.name}</b> entfesselt die kanalisierte Energie!`, 'danger');
       setEnemy((prev) => ({ ...prev, isChanneling: false }));
 
-      const diceToRoll = currentEnemyState.ability?.power_attack_dice || 6;
-      const { normalHits, criticalHits } = rollDice(diceToRoll);
+      const channel = getChannelAttack(currentEnemyState);
+      const { normalHits, criticalHits } = rollDice(channel.dice);
       addLog(`<b>${currentEnemyState.name}</b> greift mächtig an! (${normalHits} normal, ${criticalHits} kritisch)`, 'enemy');
 
-      const hitSuccess = await promptPlayerReaction(normalHits, criticalHits, currentEnemyState.waffe.wunden + 1);
+      const hitSuccess = await promptPlayerReaction(normalHits, criticalHits, channel.wunden);
       if (hitSuccess) {
         // Wait and start player turn
         setTimeout(() => startPlayerTurn(), 1000);
@@ -534,7 +452,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     }
 
     // Ritual initiation chance
-    if (currentEnemyState.ability?.type === 'channel' && !currentEnemyState.isChanneling && random() < 0.4) {
+    if (rollChannelStart(currentEnemyState)) {
       addLog(`<b>${currentEnemyState.name}</b> beginnt ein finsteres Ritual...`, 'danger');
       setEnemy((prev) => ({ ...prev, isChanneling: true }));
       setTimeout(() => startPlayerTurn(), 1000);
@@ -552,15 +470,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
       addLog(`<b>${innerEnemy.name}</b> Aktion ${i + 1}/${enemyActions}`, 'enemy');
 
-      let diceToRoll = innerEnemy.skill;
-      let wunden = innerEnemy.waffe.wunden;
-
+      const { dice: diceToRoll, wunden } = getEnemyAttack(innerEnemy);
       if (innerEnemy.isDisarmed) {
-        wunden = 1;
         setEnemy((prev) => ({ ...prev, isDisarmed: false }));
         addLog(`<b>${innerEnemy.name}</b> ist entwaffnet und greift schwach an!`, 'enemy');
-      } else {
-        diceToRoll += innerEnemy.waffe.schadenspotential;
       }
 
       setEnemyAnim('attack');
@@ -611,7 +524,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       addLog(`Du versuchst auszuweichen...`, 'player');
       setPlayer((prev) => ({ ...prev, hasReacted: true }));
       
-      const dodgeTarget = 5 + (normalHits + criticalHits);
+      const dodgeTarget = getDodgeTarget(normalHits, criticalHits);
       const dodgeSuccess = performCheck(getAusweichenWert(player), dodgeTarget);
 
       if (dodgeSuccess) {
@@ -622,13 +535,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
         // Dodge Counter Attack!
         addLog('Du nutzt die Gelegenheit für einen Gegenangriff!', 'player');
-        const counterDice = Math.ceil(player.nahkampfSkill / 2) + player.waffe.schadenspotential;
+        const counterDice = getCounterAttackDice(player);
         const { normalHits: counterNormal, criticalHits: counterCritical } = rollDice(counterDice);
 
-        const counterWunde = player.waffe.wunden + player.bonusWunden;
-        let counterDamage = counterCritical * counterWunde;
-        const effectiveCounterNormal = Math.max(0, counterNormal - enemy.schutz);
-        counterDamage += effectiveCounterNormal * counterWunde;
+        const counterDamage = calculateDamage(counterNormal, counterCritical, getPlayerWunden(player), enemy.schutz);
 
         if (counterDamage > 0) {
           if (counterCritical > 0) {
@@ -682,9 +592,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       addLog(`Deine verschanzte Position absorbiert einen Teil des Angriffs!`, 'player');
     }
 
-    let totalDamage = criticalHits * wunden;
-    const effectiveNormalHits = Math.max(0, normalHits - finalProtection);
-    totalDamage += effectiveNormalHits * wunden;
+    const totalDamage = calculateDamage(normalHits, criticalHits, wunden, finalProtection);
 
     if (totalDamage > 0) {
       setPlayerAnim('hit');
@@ -696,28 +604,17 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       // Zustand lesen, Zufall/Logs/Sounds außerhalb des State-Updaters ausführen
       {
         const prev = playerRef.current;
-        let remainingDamage = totalDamage;
-        let boostHp = prev.boostHp;
-        let hp = prev.hp;
-
-        if (boostHp > 0) {
-          const damageToBoostHp = Math.min(remainingDamage, boostHp);
-          boostHp -= damageToBoostHp;
-          remainingDamage -= damageToBoostHp;
-        }
-        hp = Math.max(0, hp - remainingDamage);
+        const { hp, boostHp } = applyDamageToHp(prev.hp, prev.boostHp, totalDamage);
 
         // Apply on hit abilities
-        let blutend = prev.blutend;
-        let geschockt = prev.geschockt;
-        let korrodiert = prev.korrodiert;
+        let statuses = { blutend: prev.blutend, geschockt: prev.geschockt, korrodiert: prev.korrodiert };
 
-        if (hp > 0 && enemy.ability?.type === 'on_hit' && random() < (enemy.ability.chance || 0)) {
+        if (hp > 0 && rollOnHit(enemy)) {
           const ability = enemy.ability;
-          if (ability.effect === 'infect') {
+          if (ability?.effect === 'infect') {
             addLog(`Die Berührung von <b>${enemy.name}</b> schwächt dich!`, 'danger');
             if (ability.status === 'geschockt') {
-              geschockt += ability.value || 1;
+              statuses = addStatus(statuses, 'geschockt', ability.value || 1);
             }
             synth.playSound('status_inflict');
           }
@@ -727,15 +624,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         const status = enemy.waffe.statusInflict;
         if (hp > 0 && status) {
           synth.playSound('status_inflict');
-          if (status.type === 'blutend') {
-            blutend += status.value;
-          } else if (status.type === 'geschockt') {
-            geschockt += status.value;
-          } else if (status.type === 'korrodiert') {
-            korrodiert += status.value;
-          }
+          statuses = addStatus(statuses, status.type, status.value);
           addLog(`Du bist nun <b>${status.type.toUpperCase()}!</b>`, 'danger');
         }
+        const { blutend, geschockt, korrodiert } = statuses;
 
         setPlayer((p) => ({
           ...p,
@@ -773,42 +665,30 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     setAimBonus(0);
 
     const prev = playerRef.current;
-    let hp = prev.hp;
-    let boostHp = prev.boostHp;
-    let blutend = prev.blutend;
-    let geschockt = prev.geschockt;
-    let korrodiert = prev.korrodiert;
-    const hasReacted = prev.hasReacted;
+    const tick = tickStatusAtTurnStart(prev);
+    const { hp, boostHp, blutend, geschockt, korrodiert } = tick;
 
-    if (blutend > 0) {
+    if (tick.bled) {
       synth.playSound('status_bleed');
       addLog(`Du verlierst <b>1</b> Leben durch Blutung.`, 'danger');
       triggerDamagePopup(1, 'player');
 
-      if (boostHp > 0) {
-        boostHp -= 1;
-      } else {
-        hp = Math.max(0, hp - 1);
-      }
-      blutend--;
-
       if (hp <= 0) {
+        // Verblutet: Zug beginnt nicht mehr, Schock/Korrosion bleiben unverändert
         setPlayer((p) => ({ ...p, hp, boostHp, blutend }));
         return;
       }
     }
 
-    if (geschockt > 0) {
+    if (tick.wasShocked) {
       synth.playSound('status_shock');
-      geschockt--;
     }
 
-    if (korrodiert > 0) {
+    if (tick.wasCorroded) {
       addLog(`Deine Rüstung ist korrodiert!`, 'danger');
-      korrodiert--;
     }
 
-    const actionsToSet = prev.maxAktionen - (hasReacted ? 1 : 0);
+    const actionsToSet = getActionsAtTurnStart(prev);
     addLog(`Du bist am Zug.`, 'system');
     setIsPlayerTurn(true);
 
@@ -840,41 +720,17 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     const finalPlayer = { ...player };
 
     // Elite loot chance (consumable)
-    if (enemy.isElite && !player.consumable) {
-      if (random() < 0.75) {
-        synth.playSound('loot');
-        const consumablePool: Consumable[] = [
-          {
-            id: 'adrenaline',
-            name: 'Adrenalinspritze',
-            svg: `<svg viewBox="0 0 16 16" style="shape-rendering: crispEdges;" xmlns="http://www.w3.org/2000/svg"><g fill="#a78bfa"><rect x="6" y="10" width="4" height="5"/><rect x="5" y="8" width="6" height="2"/><rect x="7" y="7" width="2" height="1"/></g><rect x="7" y="1" width="2" height="6" fill="#7c3aed"/><rect x="6" y="2" width="1" height="1" fill="#c4b5fd"/><rect x="9" y="4" width="1" height="1" fill="#c4b5fd"/></svg>`
-          },
-          {
-            id: 'stun_grenade',
-            name: 'Blendgranate',
-            svg: `<svg viewBox="0 0 16 16" style="shape-rendering: crispEdges;" xmlns="http://www.w3.org/2000/svg"><rect x="5" y="4" width="6" height="9" fill="#facc15"/><rect x="6" y="2" width="4" height="2" fill="#a1a1aa"/><rect x="7" y="1" width="2" height="1" fill="#71717a"/><rect x="4" y="5" width="8" height="1" fill="#eab308"/><rect x="4" y="7" width="8" height="1" fill="#eab308"/><rect x="4" y="9" width="8" height="1" fill="#eab308"/><rect x="4" y="11" width="8" height="1" fill="#eab308"/></svg>`
-          }
-        ];
-        const newConsumable = consumablePool[randomInt(consumablePool.length)];
-        finalPlayer.consumable = newConsumable;
-        addLog(`Das Elite-Monster hinterlässt: <b>${newConsumable.name}</b>!`, 'loot');
-      }
+    const newConsumable = rollEliteLoot(enemy, player);
+    if (newConsumable) {
+      synth.playSound('loot');
+      finalPlayer.consumable = newConsumable;
+      addLog(`Das Elite-Monster hinterlässt: <b>${newConsumable.name}</b>!`, 'loot');
     }
 
     // Weapon loot chance (25%)
-    if (random() < 0.25) {
+    const newWeapon = rollWeaponLoot(player);
+    if (newWeapon) {
       synth.playSound('loot');
-      const weaponLootPool: Weapon[] = [
-        { name: 'Machete', schadenspotential: 3, wunden: 1 },
-        { name: 'Feuerwehraxt', schadenspotential: 3, wunden: 1 },
-        { name: 'Streitkolben', schadenspotential: 3, wunden: 1 },
-        { name: 'Brechstange', schadenspotential: 1, wunden: 1 },
-      ];
-      let newWeapon;
-      do {
-        newWeapon = weaponLootPool[randomInt(weaponLootPool.length)];
-      } while (newWeapon.name === player.waffe.name);
-      
       finalPlayer.waffe = newWeapon;
       addLog(
         `Neue Waffe gefunden: <b>${newWeapon.name}</b>! (SP: ${newWeapon.schadenspotential}, Wunden: ${newWeapon.wunden})`,
