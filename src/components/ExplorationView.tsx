@@ -87,34 +87,64 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.imageSmoothingEnabled = false;
+    const tileSize = 32;
+    const PIXELS_PER_TILE = 8;
+    const WALL_COLORS = ['#3a4456', '#414c5e', '#343d4e'];
+    const FLOOR_COLORS = ['#22222c', '#252530', '#1e1e28'];
+
+    // Logische Größe (CSS-Pixel) und Geräte-Pixelverhältnis (HiDPI/Zoom)
+    let dpr = 1;
+    let viewW = 0;
+    let viewH = 0;
+
+    // Vorgerenderte Kacheln: Das Pixelmuster hängt nur von (x·7 + y·13) mod 3 ab,
+    // also gibt es je 3 Varianten für Wand und Boden.
+    let tiles: { wall: HTMLCanvasElement[]; floor: HTMLCanvasElement[] } = { wall: [], floor: [] };
+    const buildTile = (colors: string[], variant: number) => {
+      const size = Math.round(tileSize * dpr);
+      const tile = document.createElement('canvas');
+      tile.width = size;
+      tile.height = size;
+      const tctx = tile.getContext('2d')!;
+      const step = size / PIXELS_PER_TILE;
+      for (let py = 0; py < PIXELS_PER_TILE; py++) {
+        for (let px = 0; px < PIXELS_PER_TILE; px++) {
+          tctx.fillStyle = colors[(variant + px * 5 + py * 3) % colors.length];
+          const x0 = Math.round(px * step);
+          const y0 = Math.round(py * step);
+          tctx.fillRect(x0, y0, Math.round((px + 1) * step) - x0, Math.round((py + 1) * step) - y0);
+        }
+      }
+      return tile;
+    };
+    const buildTiles = () => {
+      tiles = {
+        wall: [0, 1, 2].map((v) => buildTile(WALL_COLORS, v)),
+        floor: [0, 1, 2].map((v) => buildTile(FLOOR_COLORS, v)),
+      };
+    };
 
     const resizeCanvas = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      dpr = window.devicePixelRatio || 1;
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      canvas.style.width = `${viewW}px`;
+      canvas.style.height = `${viewH}px`;
+      // Größenänderung setzt den Kontext zurück → Transformation & Glättung neu setzen
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      buildTiles();
     };
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
 
-    const tileSize = 32;
-
     const drawPixelArtTile = (x: number, y: number, isWall: boolean, alpha: number) => {
-      const pixelSize = tileSize / 8;
-      const baseColors = isWall
-        ? ['#3a4456', '#414c5e', '#343d4e']
-        : ['#22222c', '#252530', '#1e1e28'];
-
-      for (let py = 0; py < 8; py++) {
-        for (let px = 0; px < 8; px++) {
-          const colorIndex = (x * 7 + y * 13 + px * 5 + py * 3) % baseColors.length;
-          const hex = baseColors[colorIndex];
-          const r = parseInt(hex.slice(1, 3), 16);
-          const g = parseInt(hex.slice(3, 5), 16);
-          const b = parseInt(hex.slice(5, 7), 16);
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-          ctx.fillRect(x * tileSize + px * pixelSize, y * tileSize + py * pixelSize, pixelSize, pixelSize);
-        }
-      }
+      const variant = (x * 7 + y * 13) % 3;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage((isWall ? tiles.wall : tiles.floor)[variant], x * tileSize, y * tileSize, tileSize, tileSize);
+      ctx.globalAlpha = 1;
     };
 
     const renderLoop = () => {
@@ -127,7 +157,7 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
       const js = journalEntriesRef.current;
 
       ctx.fillStyle = '#111827';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, viewW, viewH);
 
       const targetX = p.x * tileSize;
       const targetY = p.y * tileSize;
@@ -136,16 +166,17 @@ export const ExplorationView: React.FC<ExplorationViewProps> = ({
       cameraRef.current.x += (targetX - cameraRef.current.x) * 0.1;
       cameraRef.current.y += (targetY - cameraRef.current.y) * 0.1;
 
-      const offsetX = canvas.width / 2 - cameraRef.current.x;
-      const offsetY = canvas.height / 2 - cameraRef.current.y;
+      // Auf ganze Gerätepixel runden → keine Haarlinien zwischen Kacheln
+      const offsetX = Math.round((viewW / 2 - cameraRef.current.x) * dpr) / dpr;
+      const offsetY = Math.round((viewH / 2 - cameraRef.current.y) * dpr) / dpr;
 
       ctx.save();
       ctx.translate(offsetX, offsetY);
 
-      const startX = Math.floor((cameraRef.current.x - canvas.width / 2) / tileSize) - 1;
-      const endX = Math.ceil((cameraRef.current.x + canvas.width / 2) / tileSize) + 1;
-      const startY = Math.floor((cameraRef.current.y - canvas.height / 2) / tileSize) - 1;
-      const endY = Math.ceil((cameraRef.current.y + canvas.height / 2) / tileSize) + 1;
+      const startX = Math.floor((cameraRef.current.x - viewW / 2) / tileSize) - 1;
+      const endX = Math.ceil((cameraRef.current.x + viewW / 2) / tileSize) + 1;
+      const startY = Math.floor((cameraRef.current.y - viewH / 2) / tileSize) - 1;
+      const endY = Math.ceil((cameraRef.current.y + viewH / 2) / tileSize) + 1;
 
       // Draw maze cells
       for (let y = Math.max(0, startY); y < Math.min(m.length, endY); y++) {

@@ -30,6 +30,10 @@ Dieses Projekt migriert das ursprüngliche Single-File-HTML5-Spiel in eine saube
 - **Tagebuch / Status / Hilfe**: Klicke auf die Schaltflächen im HUD, um die Overlays zu öffnen.
 
 ### Kampfmodus:
+- **Tastatur:** `1` Angriff · `2` Verschanzen · `3` Entwaffnen · `4` Zielen · `5` Gewaltig · `6` Item ·
+  `Leertaste` Zug beenden · bei Angriffen `A` Ausweichen / `T` Treffer einstecken
+- Unter jedem Knopf steht eine Vorschau: Ø-Schaden und Chance auf Schaden, Entwaffnen-Chance, Ausweichchance und
+  der sichere Schaden beim Einstecken – exakt aus den Würfelregeln berechnet (`src/rules/probability.ts`).
 - Wähle Aktionen im HUD:
   - **Angreifen**: Kostet 1 Aktion. Würfelt Schadenswürfel.
   - **Zielen**: Kostet 1 Aktion. Erhöht den nächsten Trefferwert.
@@ -141,3 +145,11 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   die Spiel-Zufallsquelle immer vom Audio-Rauschen getrennt ist.
 - Engine-Tests: Ablaufregeln einzeln (z. B. Kanalisieren verlangt immer eine Reaktion, Zielen beendet den Zug nie,
   verschanzt kein Ausweichen, Ausweichen kostet im nächsten Zug eine Aktion) + Golden Master über 600 Kämpfe.
+
+### Oberfläche
+- Kampf: Tastatursteuerung, Tastenhinweise auf den Knöpfen, Vorschau mit exakten Wahrscheinlichkeiten
+  (per Simulation gegen die echten Würfelfunktionen getestet), Kampfprotokoll für Screenreader (`aria-live`),
+  `prefers-reduced-motion` wird respektiert.
+- Labyrinth-Canvas: Kacheln werden einmal vorgerendert statt in jedem Bild aus 64 Einzelrechtecken gezeichnet,
+  `devicePixelRatio` wird berücksichtigt, Bildglättung bleibt auch nach Größenänderungen aus. Gemessen bei
+  6-fach gedrosselter CPU: Skriptzeit pro 4 s von ~1.000–1.300 ms auf ~70–350 ms, Darstellung pixelgleich.

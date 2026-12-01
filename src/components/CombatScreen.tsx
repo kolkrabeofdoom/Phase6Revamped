@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Player, EnemyTemplate, LogEntry } from '../types/game';
 import { SynthSystem } from '../systems/Synth';
 import { SoundToggle } from './SoundToggle';
 import type { DieRoll } from '../rules/dice';
 import { getAusweichenWert, getEffectiveProtection } from '../rules/combat';
+import { formatNumber, formatPercent, getCombatPreview } from '../rules/combatPreview';
+import type { AttackForecast } from '../rules/probability';
 import {
   beginEnemyTurn,
   canPerform,
@@ -32,6 +34,34 @@ interface CombatScreenProps {
   onCombatEnd: (result: 'win' | 'lose', finalPlayer: Player, defeatedEnemy: EnemyTemplate | null) => void;
   onUnlockAchievement: (id: string) => void;
 }
+
+interface ActionButtonProps {
+  hotkey: string;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+}
+
+/** Aktionsknopf mit Tastenkürzel und kleiner Vorschauzeile. */
+const ActionButton: React.FC<ActionButtonProps> = ({ hotkey, label, hint, onClick, disabled, title }) => (
+  <button
+    onClick={onClick}
+    className="action-btn flex flex-col items-center leading-tight"
+    disabled={disabled}
+    title={title}
+    aria-keyshortcuts={hotkey === '␣' ? 'Space Enter' : hotkey}
+  >
+    <span className="flex items-center gap-2">
+      <kbd className="hotkey" aria-hidden="true">{hotkey}</kbd>
+      <span>{label}</span>
+    </span>
+    {hint && <span className="action-hint">{hint}</span>}
+  </button>
+);
+
+const attackHint = (f: AttackForecast) => `Ø ${formatNumber(f.expectedDamage)} · ${formatPercent(f.damageChance)}`;
 
 interface DamagePopup {
   id: number;
@@ -221,6 +251,39 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const handlePlayerAim = () => act('aim');
   const handlePlayerMightyAttack = () => act('mighty');
   const handleUseConsumable = () => act('item');
+
+  const preview = useMemo(() => getCombatPreview(combat), [combat]);
+
+  // Tastatursteuerung: 1–6 Aktionen, Leertaste/Enter Zug beenden, A/T reagieren
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]')) return;
+      const s = combatRef.current;
+      const key = e.key.toLowerCase();
+      if (s.phase === 'reaction') {
+        if (key === 'a' || key === 'arrowleft') {
+          if (!s.player.isBraced) runRef.current((st) => resolveReaction(st, true));
+        } else if (key === 't' || key === 'arrowright') {
+          runRef.current((st) => resolveReaction(st, false));
+        } else return;
+        e.preventDefault();
+        return;
+      }
+      const actions: Record<string, PlayerAction> = { '1': 'attack', '2': 'brace', '3': 'disarm', '4': 'aim', '5': 'mighty', '6': 'item' };
+      if (actions[key]) {
+        runRef.current((st) => playerAction(st, actions[key]));
+      } else if (key === ' ' || key === 'enter') {
+        // Enter auf einem fokussierten Button löst diesen aus (Tastatur-Navigation mit Tab);
+        // die Leertaste beendet immer den Zug.
+        if (key === 'enter' && (e.target as HTMLElement | null)?.tagName === 'BUTTON') return;
+        runRef.current(endTurn);
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div
@@ -511,81 +574,93 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
           {/* Actions panel */}
           <div className="pixel-border p-3 sm:p-4 mb-4 sm:mb-6">
-            <h3 className="text-center font-bold mb-3 font-tech text-white">
+            <h3 className="text-center font-bold mb-1 font-tech text-white">
               {isReacting ? 'REAGIEREN' : 'AKTIONEN WÄHLEN'}
             </h3>
-            
+            {isReacting && preview.reaction && (
+              <p className="text-center text-xs sm:text-sm text-gray-400 font-tech mb-3" aria-live="polite">
+                Ausweichprobe: {getAusweichenWert(player)} Würfel gegen {preview.reaction.dodgeTarget}+
+              </p>
+            )}
+            {!isReacting && <div className="mb-2" />}
+
             <div className="flex flex-wrap gap-2 sm:gap-4 justify-center">
-              {isReacting ? (
+              {isReacting && preview.reaction ? (
                 <>
-                  <button
+                  <ActionButton
+                    hotkey="A"
+                    label="Ausweichen"
+                    hint={player.isBraced ? 'verschanzt' : `Chance ${formatPercent(preview.reaction.dodgeChance)}`}
                     onClick={() => handleResolveReaction(true)}
-                    className="action-btn"
                     disabled={player.isBraced}
-                    title={player.isBraced ? 'Im verschanzten Zustand kein Ausweichen möglich!' : 'Versuche auszuweichen'}
-                  >
-                    Ausweichen
-                  </button>
-                  <button
+                    title={player.isBraced ? 'Im verschanzten Zustand kein Ausweichen möglich!' : 'Gelingt die Probe, weichst du komplett aus und greifst zurück an.'}
+                  />
+                  <ActionButton
+                    hotkey="T"
+                    label="Treffer einstecken"
+                    hint={preview.reaction.takeHitDamage > 0 ? `−${preview.reaction.takeHitDamage} LP` : 'Rüstung hält'}
                     onClick={() => handleResolveReaction(false)}
-                    className="action-btn"
-                  >
-                    Treffer einstecken
-                  </button>
+                    title="Sicherer Schaden nach Abzug deines Schutzes (ohne Zusatzeffekte des Gegners)."
+                  />
                 </>
               ) : (
                 <>
-                  <button
+                  <ActionButton
+                    hotkey="1"
+                    label={combat.aimBonus > 0 ? 'Gezielter Angriff (1)' : 'Angriff (1)'}
+                    hint={attackHint(preview.attack)}
                     onClick={handlePlayerAttack}
-                    className="action-btn"
                     disabled={!canPerform(combat, 'attack')}
-                  >
-                    Angriff (1)
-                  </button>
-                  <button
+                    title="Ø Schaden · Chance auf mindestens 1 Schaden"
+                  />
+                  <ActionButton
+                    hotkey="2"
+                    label="Verschanzen (1)"
+                    hint={`Schutz ${getEffectiveProtection({ ...player, isBraced: true })}`}
                     onClick={handlePlayerBrace}
-                    className="action-btn"
                     disabled={!canPerform(combat, 'brace')}
-                  >
-                    Verschanzen (1)
-                  </button>
-                  <button
+                    title="Verdoppelt deinen Schutz bis zum nächsten Zug – dann kein Ausweichen."
+                  />
+                  <ActionButton
+                    hotkey="3"
+                    label="Entwaffnen (1)"
+                    hint={`Chance ${formatPercent(preview.disarm)}`}
                     onClick={handlePlayerDisarm}
-                    className="action-btn"
                     disabled={!canPerform(combat, 'disarm')}
-                  >
-                    Entwaffnen (1)
-                  </button>
-                  <button
+                    title="Schwächt den nächsten Angriff des Gegners."
+                  />
+                  <ActionButton
+                    hotkey="4"
+                    label="Zielen (1)"
+                    hint="+2 Würfel"
                     onClick={handlePlayerAim}
-                    className="action-btn"
                     disabled={!canPerform(combat, 'aim')}
-                  >
-                    Zielen (1)
-                  </button>
-                  <button
+                    title="Dein nächster Angriff oder Entwaffnen-Versuch erhält +2 Würfel."
+                  />
+                  <ActionButton
+                    hotkey="5"
+                    label="Gewaltig (2)"
+                    hint={attackHint(preview.mighty)}
                     onClick={handlePlayerMightyAttack}
-                    className="action-btn"
                     disabled={!canPerform(combat, 'mighty')}
-                  >
-                    Gewaltig (2)
-                  </button>
+                    title="Ø Schaden · Chance auf mindestens 1 Schaden"
+                  />
                   {player.consumable && (
-                    <button
+                    <ActionButton
+                      hotkey="6"
+                      label="Item (1)"
+                      hint={player.consumable.name}
                       onClick={handleUseConsumable}
-                      className="action-btn"
                       disabled={!canPerform(combat, 'item')}
-                    >
-                      Item (1)
-                    </button>
+                    />
                   )}
-                  <button
+                  <ActionButton
+                    hotkey="␣"
+                    label="Beenden"
                     onClick={handleEndTurn}
-                    className="action-btn"
                     disabled={!canPerform(combat, 'endTurn')}
-                  >
-                    Beenden
-                  </button>
+                    title="Zug beenden (Leertaste oder Enter)"
+                  />
                 </>
               )}
             </div>
@@ -594,7 +669,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           {/* Combat Log */}
           <div className="pixel-border p-3 sm:p-4 h-48 sm:h-56 overflow-y-auto">
             <h3 className="text-cyan-400 mb-2 text-sm sm:text-base font-tech">KAMPFPROTOKOLL</h3>
-            <div ref={logContainerRef} className="space-y-1 font-mono text-sm max-h-[160px] overflow-y-auto">
+            <div ref={logContainerRef} className="space-y-1 font-mono text-sm max-h-[160px] overflow-y-auto" role="log" aria-live="polite" aria-relevant="additions">
               {combatLogs.map((log, idx) => (
                 <div
                   key={idx}

@@ -25,6 +25,12 @@ export const HelpOverlay: React.FC<HelpOverlayProps> = ({ onClose }) => {
         <p className="text-sm text-gray-300 mb-3">
           Wenn du auf ein Monster triffst, beginnt der rundenbasierte Kampf. Du hast <strong>3 Aktionen</strong> pro Runde.
         </p>
+        <p className="text-sm text-gray-300 mb-3">
+          <strong>Tastatur:</strong> <strong>1</strong> Angriff, <strong>2</strong> Verschanzen, <strong>3</strong> Entwaffnen,
+          <strong> 4</strong> Zielen, <strong>5</strong> Gewaltig, <strong>6</strong> Item, <strong>Leertaste</strong> Zug beenden.
+          Bei einem gegnerischen Angriff: <strong>A</strong> Ausweichen, <strong>T</strong> Treffer einstecken.
+          Unter den Knöpfen stehen Ø-Schaden und Erfolgschancen – exakt aus den Würfelregeln berechnet.
+        </p>
         <ul className="text-sm text-gray-300 list-disc list-inside space-y-1 mb-3">
           <li><strong>Angriff (1 Aktion):</strong> Ein Standard-Nahkampfangriff.</li>
           <li><strong>Item (1 Aktion):</strong> Benutze deinen getragenen Gegenstand.</li>
