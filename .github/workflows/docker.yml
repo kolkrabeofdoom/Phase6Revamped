@@ -77,6 +77,9 @@ jobs:
             type=sha,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=Phase Six: NEXUS – Labyrinth
+            org.opencontainers.image.description=Rundenbasiertes Sci-Fi-Horror-Labyrinth mit taktischem Würfelkampf – offline spielbar, ohne externe Server.
 
       - name: Anmelden bei ghcr.io
         if: github.event_name != 'pull_request'
