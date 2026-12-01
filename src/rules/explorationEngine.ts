@@ -144,6 +144,20 @@ const completeLevel = (c: Step) => {
   c.s.blocker = { type: 'levelComplete', clearedLevel: cleared, nextLevel: cleared + 1 };
 };
 
+/** Tagebucheintrag auf dem Feld aufheben (falls vorhanden). */
+const pickUpJournal = (c: Step, x: number, y: number): boolean => {
+  const journalIdx = c.s.journals.findIndex((j) => j.x === x && j.y === y);
+  if (journalIdx === -1) return false;
+  const { x: _x, y: _y, ...entry } = c.s.journals[journalIdx];
+  void _x;
+  void _y;
+  c.s.journals = c.s.journals.filter((_, i) => i !== journalIdx);
+  c.s.foundJournalIds = [...new Set([...c.s.foundJournalIds, entry.id])];
+  if (c.s.foundJournalIds.length === c.s.initialJournalCount) c.emit({ type: 'achievement', id: 'archivist' });
+  c.s.blocker = { type: 'journal', entry };
+  return true;
+};
+
 const die = (c: Step) => {
   if (c.s.incarnation === 0) c.emit({ type: 'achievement', id: 'reborn' });
   c.emit({ type: 'death', kills: c.s.totalKills });
@@ -247,17 +261,7 @@ export const movePlayer = (state: RunState, key: string): ExplorationStep => {
   }
 
   // 3. Tagebuch
-  const journalIdx = c.s.journals.findIndex((j) => j.x === nx && j.y === ny);
-  if (journalIdx !== -1) {
-    const { x: _x, y: _y, ...entry } = c.s.journals[journalIdx];
-    void _x;
-    void _y;
-    c.s.journals = c.s.journals.filter((_, i) => i !== journalIdx);
-    c.s.foundJournalIds = [...new Set([...c.s.foundJournalIds, entry.id])];
-    if (c.s.foundJournalIds.length === c.s.initialJournalCount) c.emit({ type: 'achievement', id: 'archivist' });
-    c.s.blocker = { type: 'journal', entry };
-    return c.done();
-  }
+  if (pickUpJournal(c, nx, ny)) return c.done();
 
   // 4. Ausgang (nur wenn die Ebene gesäubert ist)
   if (nx === c.s.exit.x && ny === c.s.exit.y && c.s.monsters.length === 0) completeLevel(c);
@@ -310,7 +314,11 @@ export const dismiss = (state: RunState): ExplorationStep => {
         const enemy = c.s.monsters[monsterIdx].data;
         c.s.monsters = c.s.monsters.filter((_, i) => i !== monsterIdx);
         c.s.blocker = { type: 'combat', enemy };
+        break;
       }
+      // Sonst: Liegt unter der Falle ein Tagebucheintrag, wird er jetzt aufgehoben
+      // (vorher blieb er liegen, bis man das Feld erneut betrat).
+      pickUpJournal(c, x, y);
       break;
     }
     case 'journal':

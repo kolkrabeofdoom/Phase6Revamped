@@ -298,3 +298,10 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   Kampf direkt nach dem Bestätigen der Falle (stirbt man an der Falle, gibt es keinen Kampf mehr).
 - Golden Master der kompletten Läufe neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 8 von 150 Läufen,
   in denen der Fall vorkam; alles andere ist unverändert.
+
+### Regeländerung: Tagebuch unter einer Falle
+- **Bewusste Änderung am Regelwerk, auf Wunsch.** Lag eine Falle auf einem Tagebucheintrag (ca. jede 17. Ebene),
+  löste nur die Falle aus; das Tagebuch blieb liegen, bis man das Feld erneut betrat. Jetzt wird nach der Falle auf
+  demselben Feld weitergeprüft: zuerst ein Monster (Kampf), sonst wird das Tagebuch aufgehoben. Die Ebenen selbst
+  bleiben unverändert.
+- Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 5 von 150 Läufen mit diesem Fall.

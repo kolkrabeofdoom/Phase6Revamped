@@ -110,6 +110,25 @@ describe('Begegnungen', () => {
     expect(dismiss({ ...deadly, player: { ...deadly.player, hp: 0 } }).state.blocker?.type).toBe('death');
   });
 
+  it('Tagebuch unter der Falle → nach der Falle wird es aufgehoben', () => {
+    setSeed(9);
+    const s = movePlayer(
+      room({
+        traps: [{ x: 2, y: 1, triggered: false }],
+        journals: [{ x: 2, y: 1, id: 4, title: 'T', text: 'X' }],
+        initialJournalCount: 2,
+        monsters: [{ x: 5, y: 5, data: leiche() }],
+      }),
+      'ArrowRight'
+    ).state;
+    expect(s.blocker?.type).toBe('trap');
+    expect(s.journals).toHaveLength(1);
+    const after = dismiss(revealTrap({ ...s, player: { ...s.player, hp: 10 } }).state).state;
+    expect(after.blocker).toEqual({ type: 'journal', entry: { id: 4, title: 'T', text: 'X' } });
+    expect(after.journals).toHaveLength(0);
+    expect(after.foundJournalIds).toEqual([4]);
+  });
+
   it('Fallenschaden erst beim Aufdecken; bei 0 LP nach dem Bestätigen Tod', () => {
     const s: RunState = room({
       player: { ...room().player, hp: 2 },
