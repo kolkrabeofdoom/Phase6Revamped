@@ -1,4 +1,5 @@
 import React from 'react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { getSeed } from '../../utils/random';
 import type { Player } from '../../types/game';
 
@@ -9,6 +10,7 @@ interface StatsOverlayProps {
 }
 
 export const StatsOverlay: React.FC<StatsOverlayProps> = ({ player, level, onClose }) => {
+  useEscapeKey(onClose);
   const ausweichen = Math.ceil((player.schnelligkeit + player.geschick) / 2);
 
   return (

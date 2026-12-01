@@ -1,11 +1,30 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/**
+ * Content-Security-Policy direkt im fertigen index.html – so greift sie bei jedem Hoster,
+ * nicht nur hinter dem mitgelieferten nginx (der sie zusätzlich als Header setzt, siehe
+ * docker/security-headers.inc; beide Fassungen gleich halten). Nur im Build: der
+ * Entwicklungsserver braucht Inline-Skripte für das Nachladen von Änderungen.
+ */
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
+  "connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+
+const cspMeta = (): Plugin => ({
+  name: 'phase6-csp-meta',
+  apply: 'build',
+  transformIndexHtml: () => [
+    { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
+  ],
+})
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    cspMeta(),
     // Offline spielbar und installierbar (Desktop & Mobil)
     VitePWA({
       registerType: 'autoUpdate',

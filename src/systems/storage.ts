@@ -97,7 +97,44 @@ const toCount = (v: unknown): number => {
 };
 
 const toIdList = (v: unknown): string[] =>
-  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : [];
+  Array.isArray(v)
+    ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length <= MAX_ID_LENGTH))].slice(0, MAX_IDS)
+    : [];
+
+const MAX_ID_LENGTH = 64;
+const MAX_IDS = 500;
+const MAX_LOG_MESSAGE = 500;
+const MAX_TIMESTAMP = 40;
+
+/** Die einzigen HTML-Bausteine, die das Spiel selbst in Protokollzeilen schreibt. */
+const ALLOWED_LOG_TAG = /^<(?:b|\/b|br|b class="[a-z0-9 -]{1,40}")>/;
+
+/**
+ * Protokollzeilen werden als HTML angezeigt (fett gesetzte Namen und Zahlen). Was aus dem
+ * Speicher kommt, ist aber nicht vertrauenswürdig – jede andere Seite unter derselben
+ * Adresse kann dort hineinschreiben. Darum bleibt nur <b>, </b>, <b class="…"> und <br>
+ * als Markup stehen; alles andere wird zu harmlosem Text.
+ */
+export const sanitizeLogHtml = (html: string): string => {
+  let out = '';
+  for (let i = 0; i < html.length; i++) {
+    const ch = html[i];
+    if (ch === '<') {
+      const tag = ALLOWED_LOG_TAG.exec(html.slice(i, i + 64));
+      if (tag) {
+        out += tag[0];
+        i += tag[0].length - 1;
+      } else {
+        out += '&lt;';
+      }
+    } else if (ch === '>') {
+      out += '&gt;';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+};
 
 const LOG_TYPES: LogEntry['type'][] = ['player', 'enemy', 'system', 'success', 'danger', 'loot'];
 const toLog = (v: unknown): LogEntry[] =>
@@ -112,6 +149,11 @@ const toLog = (v: unknown): LogEntry[] =>
             LOG_TYPES.includes((e as LogEntry).type)
         )
         .slice(0, MAX_COMBAT_LOG)
+        .map((e) => ({
+          timestamp: e.timestamp.slice(0, MAX_TIMESTAMP),
+          message: sanitizeLogHtml(e.message.slice(0, MAX_LOG_MESSAGE)),
+          type: e.type,
+        }))
     : [];
 
 const toVolume = (v: unknown, fallback: number): number =>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { LogEntry } from '../../types/game';
 
 interface LogOverlayProps {
@@ -7,6 +8,7 @@ interface LogOverlayProps {
 }
 
 export const LogOverlay: React.FC<LogOverlayProps> = ({ logs, onClose }) => {
+  useEscapeKey(onClose);
   const formatTimestamp = (isoString: string) => {
     try {
       const date = new Date(isoString);

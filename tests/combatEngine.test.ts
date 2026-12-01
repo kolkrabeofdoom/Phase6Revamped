@@ -17,6 +17,7 @@ import { getEnemyPool } from '../src/data/gameData';
 import { resetRandomSource, setSeed } from '../src/utils/random';
 import { player, queueRandom } from './helpers';
 import { logsOf, rotatingPolicy, runCombat } from './combatDriver';
+import { sanitizeLogHtml } from '../src/systems/storage';
 
 afterEach(() => resetRandomSource());
 
@@ -219,6 +220,8 @@ describe('Komplette Kämpfe', () => {
           : { id: 'adrenaline', name: 'Adrenalinspritze', svg: '' },
       });
       const run = runCombat(p, enemy, rotatingPolicy);
+      // Jede Protokollzeile übersteht die Speicher-Bereinigung unverändert (Archiv = Anzeige im Kampf)
+      for (const line of logsOf(run.events)) expect(sanitizeLogHtml(line)).toBe(line);
       const text = [run.result, ...run.steps, ...run.events.map((e) => JSON.stringify(e)), JSON.stringify(run.state)].join('\n');
       sums[seed] = `${run.result} ${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
     }

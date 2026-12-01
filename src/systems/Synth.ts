@@ -72,14 +72,15 @@ export class SynthSystem {
     if (!this.audioCtx) return;
     const shouldRun = this.soundEnabled && !document.hidden;
     if (shouldRun) {
-      if (this.audioCtx.state === 'suspended') void this.audioCtx.resume();
+      // 'interrupted' gibt es auf iOS (Anruf, Sperrbildschirm) – auch dann wieder anwerfen
+      if (this.audioCtx.state !== 'running' && this.audioCtx.state !== 'closed') this.audioCtx.resume().catch(() => {});
       if (this.musicState.isPlaying && this.musicState.intervalId === null) this.scheduler();
     } else {
       if (this.musicState.intervalId !== null) {
         clearTimeout(this.musicState.intervalId);
         this.musicState.intervalId = null;
       }
-      if (this.audioCtx.state === 'running') void this.audioCtx.suspend();
+      if (this.audioCtx.state === 'running') this.audioCtx.suspend().catch(() => {});
     }
   }
 

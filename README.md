@@ -327,3 +327,18 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   Leisten und Steuerkreuz als eigene Komponenten, Touch-Steuerung im Hook `hooks/useHoldToMove.ts`.
 - Nachgewiesen im Browser, alt gegen neu mit denselben Eingaben über 11 Seeds mit je 350 Schritten: gleiches HTML,
   gleiche Kartenbilder, gleiche Kampfprotokolle; Touch-Steuerung ebenfalls gleich.
+
+### Abschluss-Review vor 1.0.0 (keine Regeländerung)
+- **Sicherheit:** Das Kampfprotokoll-Archiv zeigt gespeicherte Zeilen als HTML. Was aus dem Browser-Speicher kommt,
+  wird jetzt bereinigt: Nur das Markup, das das Spiel selbst schreibt (`<b>`, `<br>`), bleibt stehen, alles andere
+  wird zu Text. Übergroße Einträge werden gekappt. Ein Test prüft, dass alle echten Protokollzeilen aus 600 Kämpfen
+  unverändert durchkommen.
+- **Sicherheit:** Die Content-Security-Policy steckt zusätzlich im gebauten `index.html` und greift damit bei jedem
+  Hoster, nicht nur hinter dem mitgelieferten nginx.
+- **Abhängigkeiten:** Bekannte Lücken in Build-Werkzeugen behoben (u. a. vite, vitest 5, postcss). Die
+  ausgelieferte App hatte und hat keine; CI prüft das jetzt bei jedem Lauf. Offen bleiben 4 mittlere Meldungen in
+  `workbox-build` (läuft nur beim Bauen, verarbeitet nur eigene Dateimuster).
+- **Fehler:** Lautstärke ging verloren, wenn man die Einstellungen innerhalb von 0,3 s nach dem Verstellen schloss.
+- **Fehler:** Escape schloss nur die Einstellungen, jetzt jedes Fenster.
+- **Robuster:** Karte zeichnet neu, sobald ein Bild fertig geladen ist; Audio startet auch nach einer
+  Unterbrechung auf iOS wieder; CI mit Minimalrechten und Zeitlimit.

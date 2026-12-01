@@ -1,4 +1,5 @@
 import React from 'react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { Achievement } from '../../types/game';
 
 interface AchievementsOverlayProps {
@@ -7,6 +8,7 @@ interface AchievementsOverlayProps {
 }
 
 export const AchievementsOverlay: React.FC<AchievementsOverlayProps> = ({ achievements, onClose }) => {
+  useEscapeKey(onClose);
   return (
     <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 z-[200]">
       <div className="bg-gray-800 text-gray-200 rounded-lg shadow-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto relative border-2 border-yellow-400 overlay-content">

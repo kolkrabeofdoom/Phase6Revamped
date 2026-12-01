@@ -22,12 +22,17 @@ const reducedMotionQuery =
   typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 const reducedMotion = (): boolean => reducedMotionQuery?.matches ?? false;
 
+/** Laufende Renderer, die neu zeichnen sollen, sobald ein Bild fertig geladen ist. */
+const imageListeners = new Set<() => void>();
+const notifyImageLoaded = () => imageListeners.forEach((wake) => wake());
+
 const spriteCache = new Map<string, HTMLImageElement>();
 
 const getSprite = (data: EnemyTemplate): HTMLImageElement | null => {
   let img = spriteCache.get(data.id);
   if (!img) {
     img = new Image();
+    img.addEventListener('load', notifyImageLoaded);
     img.src = 'data:image/svg+xml;base64,' + btoa(data.svg);
     spriteCache.set(data.id, img);
   }
@@ -73,6 +78,7 @@ const svgImage = (svg: string): HTMLImageElement => {
   let img = svgImageCache.get(svg);
   if (!img) {
     img = new Image();
+    img.addEventListener('load', notifyImageLoaded);
     img.src = 'data:image/svg+xml;base64,' + btoa(svg);
     svgImageCache.set(svg, img);
   }
@@ -311,11 +317,13 @@ export const createMapRenderer = (canvas: HTMLCanvasElement, getScene: () => Map
     frameId = requestAnimationFrame(renderLoop);
   };
 
+  imageListeners.add(wake);
   resizeCanvas();
 
   return {
     wake,
     destroy: () => {
+      imageListeners.delete(wake);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', resizeCanvas);
       if (frameId) cancelAnimationFrame(frameId);

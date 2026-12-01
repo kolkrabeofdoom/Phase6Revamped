@@ -10,6 +10,7 @@ import {
   setStore,
   unlockAchievementIds,
   saveSettings,
+  sanitizeLogHtml,
   type KeyValueStore,
 } from '../src/systems/storage';
 
@@ -74,6 +75,36 @@ describe('Spielstand', () => {
     const log = loadSave().combatLog;
     expect(log).toHaveLength(MAX_COMBAT_LOG);
     expect(log[0].message).toBe(`m${(MAX_COMBAT_LOG + 4) % 60}`);
+  });
+
+  it('Protokoll aus dem Speicher: nur das eigene Markup bleibt HTML', () => {
+    // was das Spiel selbst schreibt, bleibt unverändert
+    for (const ok of ['<b>Ghul</b> erscheint!', 'Du erleidest <b>3</b> Schaden.', 'A<br><br>B <b class="text-yellow-300">+2</b>']) {
+      expect(sanitizeLogHtml(ok)).toBe(ok);
+    }
+    // alles andere wird zu Text
+    expect(sanitizeLogHtml('<img src=x onerror=alert(1)>')).toBe('&lt;img src=x onerror=alert(1)&gt;');
+    expect(sanitizeLogHtml('<b onclick="x()">a</b>')).toBe('&lt;b onclick="x()"&gt;a</b>');
+    expect(sanitizeLogHtml('<b class="x" style="y">')).toBe('&lt;b class="x" style="y"&gt;');
+    expect(sanitizeLogHtml('<script>1</script>')).toBe('&lt;script&gt;1&lt;/script&gt;');
+    expect(sanitizeLogHtml('<B>x</B><b >')).not.toContain('<');
+    // zweimal bereinigen ändert nichts mehr
+    const once = sanitizeLogHtml('<i>x</i> <b>y</b>');
+    expect(sanitizeLogHtml(once)).toBe(once);
+
+    data.set(SAVE_KEY, JSON.stringify({ combatLog: [{ timestamp: 't', type: 'system', message: '<svg onload=alert(1)><b>ok</b>' }] }));
+    expect(loadSave().combatLog[0].message).toBe('&lt;svg onload=alert(1)&gt;<b>ok</b>');
+  });
+
+  it('übergroße Einträge werden gekappt', () => {
+    data.set(SAVE_KEY, JSON.stringify({
+      achievements: ['ok', 'x'.repeat(65)],
+      combatLog: [{ timestamp: 'z'.repeat(100), type: 'system', message: 'a'.repeat(2000) }],
+    }));
+    const s = loadSave();
+    expect(s.achievements).toEqual(['ok']);
+    expect(s.combatLog[0].message).toHaveLength(500);
+    expect(s.combatLog[0].timestamp).toHaveLength(40);
   });
 
   it('Einstellungen: Standard 100 %, werden gespeichert und auf 0…1 begrenzt', () => {

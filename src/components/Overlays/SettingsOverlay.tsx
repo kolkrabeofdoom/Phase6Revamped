@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SynthSystem } from '../../systems/Synth';
 import { loadSave, saveSettings, type Settings } from '../../systems/storage';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface SettingsOverlayProps {
   soundOn: boolean;
@@ -13,6 +14,8 @@ export const SettingsOverlay: React.FC<SettingsOverlayProps> = ({ soundOn, onTog
   const synth = SynthSystem.getInstance();
   const [settings, setSettings] = useState<Settings>(() => loadSave().settings);
   const first = useRef(true);
+  /** Noch nicht gespeicherte Änderung (wird beim Schließen nachgeholt). */
+  const unsaved = useRef<Settings | null>(null);
 
   // Live anwenden, kurz verzögert speichern (Regler feuern viele Ereignisse)
   useEffect(() => {
@@ -21,15 +24,24 @@ export const SettingsOverlay: React.FC<SettingsOverlayProps> = ({ soundOn, onTog
       first.current = false;
       return;
     }
-    const t = setTimeout(() => saveSettings(settings), 300);
+    unsaved.current = settings;
+    const t = setTimeout(() => {
+      unsaved.current = null;
+      saveSettings(settings);
+    }, 300);
     return () => clearTimeout(t);
   }, [settings, synth]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Fenster zu, bevor die Verzögerung um ist → jetzt speichern, sonst ginge die Änderung verloren
+  useEffect(
+    () => () => {
+      if (unsaved.current) saveSettings(unsaved.current);
+      unsaved.current = null;
+    },
+    []
+  );
+
+  useEscapeKey(onClose);
 
   const slider = (key: keyof Settings, label: string, onRelease?: () => void) => {
     const pct = Math.round(settings[key] * 100);
