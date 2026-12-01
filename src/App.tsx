@@ -17,6 +17,7 @@ import {
 import { calculateFogOfWar, generateLevel, moveMonsters, AMBIENT_EVENT_CHANCE } from './rules/level';
 import { applyDamageToHp, applyVictoryRecovery, resolveTrap } from './rules/combat';
 import { SynthSystem } from './systems/Synth';
+import { loadSave, recordDeath, recordDefeatedEnemyType, unlockAchievementIds } from './systems/storage';
 
 // Components
 import { IntroScreen } from './components/IntroScreen';
@@ -33,7 +34,15 @@ import { LogOverlay } from './components/Overlays/LogOverlay';
 import { TrapOverlay } from './components/Overlays/TrapOverlay';
 import { LabyrinthShiftOverlay } from './components/Overlays/LabyrinthShiftOverlay';
 
-const App: React.FC = () => {
+interface AppProps {
+  /** Startet eine neue Inkarnation (neuer Lauf, ohne die Seite neu zu laden). */
+  onNewRun?: () => void;
+}
+
+const App: React.FC<AppProps> = ({ onNewRun }) => {
+  // Dauerhafter Spielstand – einmal pro Lauf gelesen
+  const [save] = useState(() => loadSave());
+
   // Navigation & screens
   const [mode, setMode] = useState<GameMode>('menu');
   const [activeOverlay, setActiveOverlay] = useState<'help' | 'stats' | 'killList' | 'achievements' | 'log' | null>(null);
@@ -43,9 +52,7 @@ const App: React.FC = () => {
   const [stepCounter, setStepCounter] = useState(0);
   const [killedEnemiesThisLevel, setKilledEnemiesThisLevel] = useState<EnemyTemplate[]>([]);
   const [totalKillsThisRun, setTotalKillsThisRun] = useState(0);
-  const [incarnationCount] = useState<number>(() => {
-    return parseInt(localStorage.getItem('nexusIncarnations') || '0', 10);
-  });
+  const incarnationCount = save.incarnations;
   const [wallHugCounter, setWallHugCounter] = useState(0);
   const [shiftEventTriggered, setShiftEventTriggered] = useState(false);
   const [showLabyrinthShift, setShowLabyrinthShift] = useState(false);
@@ -53,7 +60,7 @@ const App: React.FC = () => {
   // Entities & grids
   const [player, setPlayer] = useState<Player>(() => {
     const base = getPlayerBase();
-    const killBonus = parseInt(localStorage.getItem('nexusKillBonus') || '0', 10);
+    const killBonus = save.killBonus;
     return {
       ...base,
       maxHp: base.maxHp + killBonus,
@@ -89,30 +96,14 @@ const App: React.FC = () => {
 
   const [ambientText, setAmbientText] = useState<string | null>(null);
   const [ambientFade, setAmbientFade] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
-  const [logs, setLogs] = useState<LogEntry[]>(() => {
-    try {
-      const savedLogs = localStorage.getItem('nexusCombatLog');
-      return savedLogs ? JSON.parse(savedLogs) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Ton-Zustand überlebt einen Neustart innerhalb der Sitzung
+  const [soundOn, setSoundOn] = useState(() => SynthSystem.getInstance().isEnabled());
+  const [logs, setLogs] = useState<LogEntry[]>(() => save.combatLog);
   const [achievements, setAchievements] = useState<Record<string, Achievement>>(() => {
     const base = getInitialAchievements();
-    const savedAchievements = localStorage.getItem('nexusAchievements');
-    if (savedAchievements) {
-      try {
-        const unlockedIds = JSON.parse(savedAchievements) as string[];
-        unlockedIds.forEach((id) => {
-          if (base[id]) {
-            base[id].unlocked = true;
-          }
-        });
-      } catch (e) {
-        console.error("Failed to parse achievements:", e);
-      }
-    }
+    save.achievements.forEach((id) => {
+      if (base[id]) base[id].unlocked = true;
+    });
     return base;
   });
 
@@ -135,17 +126,8 @@ const App: React.FC = () => {
   const unlockAchievement = (id: string) => {
     if (!achievements[id] || achievements[id].unlocked) return;
 
-    setAchievements((prev) => {
-      const next = { ...prev };
-      next[id] = { ...next[id], unlocked: true };
-      
-      // Save to localStorage
-      const unlockedIds = Object.keys(next).filter((k) => next[k].unlocked);
-      localStorage.setItem('nexusAchievements', JSON.stringify(unlockedIds));
-      
-      // Trigger achievements toast / sound
-      return next;
-    });
+    setAchievements((prev) => ({ ...prev, [id]: { ...prev[id], unlocked: true } }));
+    unlockAchievementIds([id]);
 
     // Visual or audio cues could be added here
     synth.playSound('loot');
@@ -431,15 +413,15 @@ const App: React.FC = () => {
         unlockAchievement('reborn');
       }
 
-      localStorage.setItem('nexusKillBonus', totalKillsThisRun.toString());
-      localStorage.setItem('nexusIncarnations', (incarnationCount + 1).toString());
+      recordDeath(totalKillsThisRun);
 
       setMessage({
         title: "MISSION GESCHEITERT",
         text: `Deine Kräfte haben dich verlassen. Der Nexus fordert seinen Tribut. Dein Lauf endet hier.<br><br>Für deinen nächsten Versuch erhältst du einen Bonus von <b class="text-yellow-300">+${totalKillsThisRun} maximalen Lebenspunkten</b>, basierend auf den ${totalKillsThisRun} Monstern, die du in diesem Leben besiegt hast.`,
         buttonText: "Neu starten",
         callback: () => {
-          window.location.reload();
+          if (onNewRun) onNewRun();
+          else window.location.reload();
         },
       });
       setMode('message');
@@ -449,31 +431,14 @@ const App: React.FC = () => {
   // Check and update killed standard enemy types (to unlock exterminator)
   const trackDefeatedEnemyType = (enemyId: string) => {
     if (!enemyId) return;
-    try {
-      const saved = localStorage.getItem('nexusDefeatedEnemyTypes');
-      const defeatedSet = new Set<string>(saved ? JSON.parse(saved) : []);
-      defeatedSet.add(enemyId);
-      localStorage.setItem('nexusDefeatedEnemyTypes', JSON.stringify([...defeatedSet]));
-      
-      const enemyPoolLength = getEnemyPool().length;
-      if (defeatedSet.size >= enemyPoolLength) {
-        unlockAchievement('exterminator');
-      }
-    } catch (e) {
-      console.error(e);
+    if (recordDefeatedEnemyType(enemyId) >= getEnemyPool().length) {
+      unlockAchievement('exterminator');
     }
   };
 
   // React side-effect to load logs on state updates
   const syncLogs = () => {
-    try {
-      const savedLogs = localStorage.getItem('nexusCombatLog');
-      if (savedLogs) {
-        setLogs(JSON.parse(savedLogs));
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    setLogs(loadSave().combatLog);
   };
 
   return (

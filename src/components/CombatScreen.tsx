@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Player, EnemyTemplate, LogEntry } from '../types/game';
 import { SynthSystem } from '../systems/Synth';
 import { SoundToggle } from './SoundToggle';
+import { appendCombatLog } from '../systems/storage';
 import type { DieRoll } from '../rules/dice';
 import { getAusweichenWert, getEffectiveProtection } from '../rules/combat';
 import { formatNumber, formatPercent, getCombatPreview } from '../rules/combatPreview';
@@ -131,14 +132,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const addLog = useCallback((message: string, type: LogEntry['type']) => {
     const entry: LogEntry = { timestamp: new Date().toISOString(), message, type };
     setCombatLogs((prev) => [entry, ...prev]);
-    try {
-      const parsed = JSON.parse(localStorage.getItem('nexusCombatLog') || '[]');
-      parsed.unshift(entry);
-      if (parsed.length > 200) parsed.splice(200);
-      localStorage.setItem('nexusCombatLog', JSON.stringify(parsed));
-    } catch (e) {
-      console.error(e);
-    }
+    appendCombatLog(entry);
   }, []);
 
   const showTurnIndicator = useCallback((who: 'player' | 'enemy') => {

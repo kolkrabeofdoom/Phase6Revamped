@@ -8,7 +8,6 @@ export default {
     extend: {
       fontFamily: {
         tech: ['"Share Tech Mono"', 'monospace'],
-        condensed: ['"Roboto Condensed"', 'sans-serif'],
       },
     },
   },

@@ -34,7 +34,8 @@ export class SynthSystem {
     try {
       this.audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
       this.masterGain = this.audioCtx.createGain();
-      this.masterGain.gain.value = 1;
+      // Stumm, bis der Spieler den Ton ausdrücklich einschaltet (passt zur Anzeige)
+      this.masterGain.gain.value = 0;
       this.masterGain.connect(this.audioCtx.destination);
 
       // Create white noise buffer
@@ -45,7 +46,6 @@ export class SynthSystem {
         data[i] = Math.random() * 2 - 1;
       }
       this.whiteNoiseBuffer = buffer;
-      this.soundEnabled = true;
     } catch (e) {
       console.error("Web Audio API is not supported in this browser:", e);
     }

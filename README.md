@@ -20,6 +20,7 @@ Dieses Projekt migriert das ursprüngliche Single-File-HTML5-Spiel in eine saube
   - Statusveränderungen (Blutend, Geschockt, Korrodiert).
   - Drop-System für Waffen und Verbrauchsgüter (Adrenalin, Blendgranaten).
 - **Permanenter Fortschritt**: Lokale Speicherung von Freischaltungen, Statistiken und Errungenschaften. Stirbt der Charakter, erhält er beim nächsten Durchlauf einen permanenten Lebenspunkte-Bonus basierend auf seinen Kills.
+- **Offline spielbar & installierbar (PWA)**: Nach dem ersten Besuch läuft das Spiel ohne Netz und lässt sich auf Desktop und Handy wie eine App installieren. Keine externen Server – auch die Schrift wird selbst ausgeliefert.
 
 ---
 
@@ -50,7 +51,9 @@ Dieses Projekt migriert das ursprüngliche Single-File-HTML5-Spiel in eine saube
 - **Framework**: [React 19](https://react.dev/) + [Vite](https://vite.dev/)
 - **Sprache**: [TypeScript](https://www.typescriptlang.org/)
 - **Styling**: [Tailwind CSS](https://tailwindcss.com/)
-- **Schnittstellen**: Web Audio API (Synthesizer), Canvas API (Dungeon-Erkundung), Web Storage API (Persistence)
+- **Schnittstellen**: Web Audio API (Synthesizer), Canvas API (Dungeon-Erkundung), Web Storage API (Spielstand)
+- **Offline**: [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) (Service Worker, Manifest), Schrift über [Fontsource](https://fontsource.org/)
+- **Tests**: [Vitest](https://vitest.dev/)
 
 ---
 
@@ -161,3 +164,17 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   in Graustufen eindeutig.
 - Spielerisch bewusst entschieden: Der Gegnertyp ist damit schon vor dem Kampf sichtbar (vorher nur „Monster“ bzw.
   „Elite“). Die Regeln selbst sind unverändert.
+
+### Fundament
+- **Spielstand:** ein versioniertes Objekt (`phase6nexus.save`) statt fünf loser `localStorage`-Schlüssel
+  (`src/systems/storage.ts`). Alte Spielstände werden beim ersten Start automatisch übernommen, kaputte Daten
+  bereinigt; ohne verfügbaren Speicher (privater Modus) läuft das Spiel im RAM weiter.
+- **Neustart ohne Reload:** Nach dem Tod startet die neue Inkarnation direkt, ohne die Seite neu zu laden
+  (Seed-Verhalten wie zuvor: URL-Seed bleibt, sonst neuer Seed).
+- **Ton-Fehler behoben:** Die Anzeige startete mit „stumm“, der erste Sound schaltete das Audio aber ein – der
+  erste Klick auf den Lautsprecher schaltete dann *aus*. Jetzt bleibt es still, bis man den Ton einschaltet.
+- **Datenschutz/Offline:** Google Fonts durch selbst ausgelieferte Schrift ersetzt (keine IP-Übermittlung an
+  Dritte); ungenutzte Schrift „Roboto Condensed“ entfernt.
+- **PWA:** Manifest, Service Worker, App-Icons aus dem Spielsymbol.
+- **Aufgeräumt:** Reste aus dem Vite-Template entfernt (Vite-/React-Logos, `hero.png`, `App.css`, `icons.svg`),
+  Favicon zeigt jetzt das Spielsymbol.
