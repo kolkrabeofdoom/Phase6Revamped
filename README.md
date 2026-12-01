@@ -267,3 +267,16 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
 - Anzeige: „Degreelessness Mode ON/OFF“, goldenes IDDQD-Abzeichen in der Statusleiste, goldener Schimmer um den
   Agenten auf der Karte und im Kampf. Gilt für den laufenden Lauf, nicht gespeichert.
 - Ohne Cheat ändert sich nichts: Alle Golden-Master-Dateien sind unverändert.
+
+### Regeländerungen: volle Aktionen zu Kampfbeginn, Ausgang nach dem letzten Kampf
+- **Bewusste Änderungen am Regelwerk, auf Wunsch.**
+- **Jeder Kampf beginnt mit vollen Aktionen.** Bisher startete ein Kampf mit den Aktionen, die im vorherigen
+  übrig geblieben waren – da ein Kampf fast immer mitten im eigenen Zug endet, betraf das praktisch jeden Kampf
+  nach dem ersten (in den Testläufen 843 von rund 870). Wer mit der letzten Aktion gewann, konnte in der ersten
+  Runde des nächsten Kampfes nur „Beenden“. Auch der Ausweich-Abzug wird nicht mehr mitgenommen. Das entspricht jetzt
+  der Spielanleitung („3 Aktionen pro Runde“).
+- **Letztes Monster auf dem Ausgang besiegt:** Nach dem Bestätigen des Siegs geht es direkt zur nächsten Ebene –
+  vorher musste man vom Ausgang herunter- und wieder hinauftreten.
+- Golden Master der kompletten Läufe neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 140 von 150
+  Läufen, in denen einer der beiden Fälle vorkam; die übrigen 10 Läufe, alle 600 eingefrorenen Einzelkämpfe und die
+  500 Regel-Seeds sind unverändert.

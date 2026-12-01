@@ -200,8 +200,12 @@ const checkOutcome = (c: Step): boolean => {
 // ---------------------------------------------------------------------------
 
 export const createCombat = (player: Player, template: EnemyTemplate): CombatStep => {
+  // Jeder Kampf beginnt mit vollen Aktionen – nichts aus dem vorherigen Kampf wird mitgenommen
+  // (vorher startete man mit den dort übrig gebliebenen Aktionen bzw. dem Ausweich-Abzug).
+  const { hasReacted: _carriedOver, ...fresh } = player;
+  void _carriedOver;
   const c = new Step({
-    player: { ...player, hpAtCombatStart: player.hp + player.boostHp },
+    player: { ...fresh, aktionen: player.maxAktionen, hpAtCombatStart: player.hp + player.boostHp },
     enemy: createCombatEnemy(template, player),
     phase: 'intro',
     aimBonus: 0,

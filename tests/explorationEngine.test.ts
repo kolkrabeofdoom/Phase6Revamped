@@ -147,6 +147,18 @@ describe('Begegnungen', () => {
     expect(r.events).toEqual([{ type: 'defeatedEnemyType', id: 'leiche' }]);
   });
 
+  it('letztes Monster auf dem Ausgang besiegt → nach dem Bestätigen direkt zur nächsten Ebene', () => {
+    const onExit = room({ monsters: [], player: { ...room().player, x: 5, y: 5 }, blocker: { type: 'combat', enemy: leiche() } });
+    const won = endCombat(onExit, 'win', onExit.player, leiche()).state;
+    expect(won.blocker).toMatchObject({ type: 'victory', levelCleared: true });
+    const next = dismiss(won);
+    expect(next.state.blocker).toEqual({ type: 'levelComplete', clearedLevel: 1, nextLevel: 2 });
+    expect(next.events).toContainEqual({ type: 'achievement', id: 'level_2' });
+    // Sieg woanders: nichts passiert
+    const elsewhere = room({ monsters: [], blocker: { type: 'combat', enemy: leiche() } });
+    expect(dismiss(endCombat(elsewhere, 'win', elsewhere.player, leiche()).state).state.blocker).toBeNull();
+  });
+
   it('während eines Blockers keine Bewegung (auch keine Zufallswürfe)', () => {
     const s = room({ blocker: { type: 'journal', entry: { id: 1, title: '', text: '' } } });
     expect(movePlayer(s, 'ArrowRight').state).toEqual(s);

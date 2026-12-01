@@ -46,6 +46,13 @@ describe('Kampfbeginn', () => {
     expect(canPerform(step.state, 'attack')).toBe(false);
   });
 
+  it('jeder Kampf beginnt mit vollen Aktionen – auch nach einem Kampf, der mit 0 Aktionen endete', () => {
+    const s = createCombat(player({ aktionen: 0, hasReacted: true }), template('leiche')).state;
+    expect(s.player.aktionen).toBe(3);
+    expect(s.player.hasReacted).toBeUndefined();
+    expect(createCombat(player({ aktionen: 1, maxAktionen: 4 }), template('leiche')).state.player.aktionen).toBe(4);
+  });
+
   it('Stresstest: Logik + Willenskraft (7 Würfel) gegen 5', () => {
     queueRandom(1, 1, 1, 1, 1, 1, 4); // alle gescheitert → Misserfolgs-Stress (Leichnam 1/2)
     const s = resolveIntro(createCombat(player(), template('leiche')).state);

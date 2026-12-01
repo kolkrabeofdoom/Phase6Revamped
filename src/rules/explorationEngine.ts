@@ -133,6 +133,17 @@ const enterLevel = (c: Step, level: number) => {
   c.s.initialJournalCount = lvl.journals.length;
 };
 
+/** Ebene geschafft: Erfolge, nächste Ebene ankündigen (erzeugt wird sie beim Bestätigen). */
+const completeLevel = (c: Step) => {
+  const cleared = c.s.level;
+  if (cleared === 1) c.emit({ type: 'achievement', id: 'level_2' });
+  if (cleared === 4) c.emit({ type: 'achievement', id: 'level_5' });
+  if (cleared === 9) c.emit({ type: 'achievement', id: 'level_10' });
+  c.s.level = cleared + 1;
+  c.s.killedThisLevel = [];
+  c.s.blocker = { type: 'levelComplete', clearedLevel: cleared, nextLevel: cleared + 1 };
+};
+
 const die = (c: Step) => {
   if (c.s.incarnation === 0) c.emit({ type: 'achievement', id: 'reborn' });
   c.emit({ type: 'death', kills: c.s.totalKills });
@@ -249,15 +260,7 @@ export const movePlayer = (state: RunState, key: string): ExplorationStep => {
   }
 
   // 4. Ausgang (nur wenn die Ebene gesäubert ist)
-  if (nx === c.s.exit.x && ny === c.s.exit.y && c.s.monsters.length === 0) {
-    const cleared = c.s.level;
-    if (cleared === 1) c.emit({ type: 'achievement', id: 'level_2' });
-    if (cleared === 4) c.emit({ type: 'achievement', id: 'level_5' });
-    if (cleared === 9) c.emit({ type: 'achievement', id: 'level_10' });
-    c.s.level = cleared + 1;
-    c.s.killedThisLevel = [];
-    c.s.blocker = { type: 'levelComplete', clearedLevel: cleared, nextLevel: cleared + 1 };
-  }
+  if (nx === c.s.exit.x && ny === c.s.exit.y && c.s.monsters.length === 0) completeLevel(c);
   return c.done();
 };
 
@@ -298,8 +301,15 @@ export const dismiss = (state: RunState): ExplorationStep => {
       if (c.s.player.hp <= 0) die(c);
       break;
     case 'journal':
+      c.s.blocker = null;
+      break;
     case 'victory':
       c.s.blocker = null;
+      // Letztes Monster direkt auf dem Ausgang besiegt → Ebene ist geschafft, als wäre man gerade
+      // auf den Ausgang getreten (vorher musste man herunter- und wieder hinauftreten).
+      if (c.s.player.x === c.s.exit.x && c.s.player.y === c.s.exit.y && c.s.monsters.length === 0) {
+        completeLevel(c);
+      }
       break;
     case 'levelComplete':
       c.s.blocker = null;

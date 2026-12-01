@@ -92,11 +92,9 @@ export const playRun = (incarnation = 0, killBonus = 0, maxActions = 4000): RunR
     } else {
       const targets = s.monsters.length ? s.monsters : [s.exit];
       let key = nextKeyTowards(s, targets);
-      // Letztes Monster auf dem Ausgang besiegt: Wie ein Mensch kurz herunter- und wieder hinauftreten
-      const onExit = s.player.x === s.exit.x && s.player.y === s.exit.y;
-      if (!key && onExit && s.monsters.length === 0) {
-        key = DIRS.find(([, dx, dy]) => s.maze[s.player.y + dy]?.[s.player.x + dx]?.isWall === false)?.[0] ?? null;
-      }
+      // Ziel steht auf dem eigenen Feld (z. B. Monster zog während einer Falle auf den Spieler):
+      // wie ein Mensch einen Schritt zur Seite gehen
+      if (!key) key = DIRS.find(([, dx, dy]) => s.maze[s.player.y + dy]?.[s.player.x + dx]?.isWall === false)?.[0] ?? null;
       if (!key) break;
       steps++;
       apply(key, movePlayer(s, key));
