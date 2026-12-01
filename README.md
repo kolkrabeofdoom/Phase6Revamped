@@ -319,3 +319,11 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   Hauptthread ca. 15 % → 0 %. Das stehende Bild ist pixelgleich mit einem frisch gezeichneten.
 - **Audio-Engine schläft, wenn man sie nicht hört.** Bei stummem Ton und im Hintergrund-Tab wird der AudioContext
   angehalten (vorher lief er stumm weiter); die Musik setzt danach an derselben Stelle fort.
+
+### Aufgeräumt: Kampf- und Kartenansicht zerlegt (keine Regeländerung)
+- `CombatScreen` (705 → 98 Zeilen): Ablauf im Hook `hooks/useCombat.ts`, Anzeige in `components/combat/`
+  (Kopfzeile, Spieler- und Gegnerkarte, Würfel, Aktionsleiste, Protokoll).
+- `ExplorationView` (630 → 81 Zeilen): Zeichnen in `components/exploration/mapRenderer.ts` (ohne React),
+  Leisten und Steuerkreuz als eigene Komponenten, Touch-Steuerung im Hook `hooks/useHoldToMove.ts`.
+- Nachgewiesen im Browser, alt gegen neu mit denselben Eingaben über 11 Seeds mit je 350 Schritten: gleiches HTML,
+  gleiche Kartenbilder, gleiche Kampfprotokolle; Touch-Steuerung ebenfalls gleich.
