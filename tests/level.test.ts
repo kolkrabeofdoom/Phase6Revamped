@@ -73,6 +73,7 @@ describe('Ebenen-Aufbau', () => {
         for (const t of l.traps) {
           expect(isFree(t.x, t.y)).toBe(true);
           expect(t.x === 1 && t.y === 1).toBe(false);
+          expect(t.x === l.exit.x && t.y === l.exit.y).toBe(false);
         }
         expect(new Set(l.traps.map((t) => `${t.x},${t.y}`)).size).toBe(l.traps.length);
         expect(l.fog[1][1]).toEqual({ revealed: true, visible: true });
@@ -81,13 +82,14 @@ describe('Ebenen-Aufbau', () => {
   }
 });
 
-describe('Tagebucheinträge', () => {
-  it('liegen nie auf dem Ausgang (über 1500 Ebenen)', () => {
+describe('Ausgangsfeld', () => {
+  it('trägt nie einen Tagebucheintrag oder eine Falle (über 1500 Ebenen)', () => {
     for (let seed = 1; seed <= 500; seed++) {
       setSeed(seed);
       for (const level of [1, 2, 5]) {
         const l = generateLevel(level);
         expect(l.journals.some((j) => j.x === l.exit.x && j.y === l.exit.y)).toBe(false);
+        expect(l.traps.some((tr) => tr.x === l.exit.x && tr.y === l.exit.y)).toBe(false);
       }
     }
   });

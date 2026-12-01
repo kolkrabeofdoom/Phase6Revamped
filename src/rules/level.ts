@@ -116,12 +116,15 @@ export const generateLevel = (level: number): LevelData => {
     if (pos) journals.push({ ...pos, ...entry });
   }
 
-  // Fallen
+  // Fallen – nie auf Start oder Ausgang (sonst löst die Falle aus und der Ausgang muss erneut betreten werden)
   const traps: MapTrap[] = [];
   for (let i = 0; i < getTrapCount(level); i++) {
     const pos = findSpawn(
       maze,
-      (x, y) => !(x === start.x && y === start.y) && !traps.some((t) => t.x === x && t.y === y)
+      (x, y) =>
+        !(x === start.x && y === start.y) &&
+        !(x === exit.x && y === exit.y) &&
+        !traps.some((t) => t.x === x && t.y === y)
     );
     if (pos) traps.push({ ...pos, triggered: false });
   }

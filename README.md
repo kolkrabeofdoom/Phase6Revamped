@@ -185,3 +185,9 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
   Jetzt wird das Ausgangsfeld für Tagebucheinträge ausgeschlossen.
 - Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 31 von 500 Seeds, in denen vorher ein
   Eintrag auf dem Ausgang lag; alle anderen Seeds und alle 600 eingefrorenen Kämpfe sind unverändert.
+
+### Regeländerung: Fallen nie auf dem Ausgang
+- **Bewusste Änderung am Regelwerk (Ebenen-Aufbau).** Eine Falle auf dem Ausgangsfeld (ca. jede 75. Ebene) löste
+  aus, der Ausgang reagierte aber nicht – man musste ihn erneut betreten. Fallen meiden jetzt Start- und Ausgangsfeld.
+- Golden Master neu eingefroren. Nachgewiesen: Geändert haben sich exakt die 19 von 500 Seeds mit einer Falle auf
+  dem Ausgang; alle anderen Seeds und alle 600 eingefrorenen Kämpfe sind unverändert.
