@@ -35,6 +35,8 @@ jobs:
 
       # 2) Rauchtest mit denselben Härtungen wie in docker-compose.yml
       - name: Rauchtest
+        # Testdateien in einen eigenen Ordner, damit nichts im Build-Kontext landet
+        working-directory: ${{ runner.temp }}
         run: |
           docker run -d --name phase6 -p 8080:8080 \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
