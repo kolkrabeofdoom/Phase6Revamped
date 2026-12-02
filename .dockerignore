@@ -7,3 +7,4 @@ coverage
 .vscode
 .idea
 tests/__golden__
+src-tauri

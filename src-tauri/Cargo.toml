@@ -1,0 +1,24 @@
+[package]
+name = "phase6-nexus"
+version = "1.1.0"
+description = "Phase Six: NEXUS – Labyrinth (Desktop-Fenster für das Browserspiel)"
+authors = ["kolkrabeofdoom"]
+edition = "2021"
+publish = false
+
+[lib]
+name = "phase6_nexus_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

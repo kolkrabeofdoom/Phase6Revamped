@@ -1,0 +1,85 @@
+name: Desktop-App
+
+# Baut die installierbare Desktop-Variante (Tauri): Windows-Installer und Linux-Pakete.
+# - Bei einem Versions-Tag (v1.2.3) werden die Dateien zusätzlich an das Release gehängt.
+# - Bei Änderungen an der Desktop-Hülle und von Hand gibt es sie als Artefakt des Laufs.
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: ['src-tauri/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write # Dateien an das Release hängen
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            bundles: nsis
+            files: src-tauri/target/release/bundle/nsis/*.exe
+          - name: Linux
+            # ältere Ubuntu-Version: die Pakete laufen dann auch auf älteren Systemen
+            os: ubuntu-22.04
+            bundles: deb,appimage
+            files: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Systembibliotheken (nur Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential file
+
+      - run: npm ci
+
+      - name: App bauen
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase6-nexus-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+      - name: An das Release hängen (nur bei Versions-Tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(src-tauri/target/release/bundle/*/*.exe src-tauri/target/release/bundle/*/*.deb src-tauri/target/release/bundle/*/*.AppImage)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            echo "::notice::Zu $GITHUB_REF_NAME gibt es kein Release – die Dateien liegen als Artefakt an diesem Lauf."
+          fi

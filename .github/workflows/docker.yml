@@ -5,9 +5,9 @@ on:
     branches: [main]
     tags: ['v*']
     # Reine Doku- oder Test-Änderungen ergeben dasselbe Image – dafür nicht neu bauen
-    paths-ignore: ['**.md', 'tests/**', '.github/workflows/ci.yml']
+    paths-ignore: ['**.md', 'tests/**', 'src-tauri/**', '.github/workflows/ci.yml', '.github/workflows/desktop.yml']
   pull_request:
-    paths-ignore: ['**.md', 'tests/**', '.github/workflows/ci.yml']
+    paths-ignore: ['**.md', 'tests/**', 'src-tauri/**', '.github/workflows/ci.yml', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 # Ein neuer Push macht einen noch laufenden Build desselben Zweigs überflüssig

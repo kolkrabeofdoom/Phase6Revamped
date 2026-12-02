@@ -12,10 +12,16 @@ const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
   "connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
 
+/**
+ * Desktop-Build (Tauri setzt diese Variable beim Bauen): Dort gibt es keinen Service Worker –
+ * die Dateien stecken ohnehin im Programm – und die CSP kommt aus src-tauri/tauri.conf.json.
+ */
+const isDesktopBuild = !!process.env.TAURI_ENV_PLATFORM
+
 const cspMeta = (): Plugin => ({
   name: 'phase6-csp-meta',
   apply: 'build',
-  transformIndexHtml: () => [
+  transformIndexHtml: () => isDesktopBuild ? [] : [
     { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
   ],
 })
@@ -27,6 +33,7 @@ export default defineConfig({
     cspMeta(),
     // Offline spielbar und installierbar (Desktop & Mobil)
     VitePWA({
+      disable: isDesktopBuild,
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {

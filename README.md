@@ -120,6 +120,21 @@ docker run -d --name phase6 -p 8080:8080 \
 
 ---
 
+## 🖥️ Als Desktop-App installieren (optional)
+
+Dasselbe Spiel in einem eigenen Fenster, ohne Browser, Server oder Docker – gebaut mit [Tauri](https://tauri.app).
+Das Fenster nutzt die Web-Ansicht des Betriebssystems, deshalb ist der Installer nur wenige Megabyte groß.
+
+- **Fertige Installer** hängen an jedem Release (ab 1.1.0): `…-setup.exe` für Windows, `.deb` und `.AppImage`
+  für Linux. Gebaut werden sie vom Workflow „Desktop-App“.
+- **Windows-Hinweis:** Der Installer ist nicht signiert. Windows SmartScreen warnt deshalb beim ersten Start
+  („Weitere Informationen“ → „Trotzdem ausführen“). Installiert wird nur für den eigenen Benutzer, ohne Adminrechte.
+- **Selbst bauen:** Rust und die [Tauri-Voraussetzungen](https://tauri.app/start/prerequisites/) installieren,
+  dann `npm run desktop:build` (Entwicklung: `npm run desktop:dev`). Das Ergebnis liegt in
+  `src-tauri/target/release/bundle/`.
+- Die Hülle ist bewusst leer: keine Tauri-Befehle, keine Plugins, das Fenster hat keinerlei Zugriffsrechte.
+  Der Spielstand liegt im Datenordner der App und ist von dem im Browser getrennt.
+
 ## 🧠 Spielmechanik & Werte
 
 - **Stress**: Begegnungen mit Monstern verursachen Stresstests. Erreicht der Stress das Maximum, verfällt der Charakter in Panik (**VON GRAUEN ERFASST**) und erhält eine permanente psychologische **Eigenart** (z. B. *Paranoia*, *Jähzorn*, *Rastlosigkeit*), die Vor- und Nachteile mit sich bringt.
@@ -342,3 +357,9 @@ Das Regelwerk ist fest. Damit das nicht nur ein Vorsatz bleibt, ist es technisch
 - **Fehler:** Escape schloss nur die Einstellungen, jetzt jedes Fenster.
 - **Robuster:** Karte zeichnet neu, sobald ein Bild fertig geladen ist; Audio startet auch nach einer
   Unterbrechung auf iOS wieder; CI mit Minimalrechten und Zeitlimit.
+
+### Desktop-App (ab 1.1.0, keine Regeländerung)
+- Tauri-Hülle in `src-tauri/`, Workflow „Desktop-App“ baut Windows-Installer sowie Linux-Pakete und hängt sie an
+  Releases. Im Desktop-Build entfallen Service Worker und Manifest (die Dateien stecken im Programm).
+- Unter Linux gebaut und im Fenster geprüft: Start, Bewegung, IDDQD samt Erfolgseinblendung, Spielstand bleibt
+  nach einem Neustart erhalten.

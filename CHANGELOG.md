@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.0 – noch nicht veröffentlicht
+
+- Installierbare Desktop-App (Tauri): Windows-Installer, `.deb` und `.AppImage`, ohne Browser, Server oder Docker.
+  Spiel und Regelwerk sind unverändert.
+
 ## 1.0.0 – 2026-12-01
 
 Erste Version von „Phase Six: NEXUS – Labyrinth (Revamped)“, der Modernisierung von

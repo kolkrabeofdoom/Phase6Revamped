@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Das Spiel nutzt keine Tauri-Schnittstellen – das Fenster bekommt keinerlei Rechte.",
+  "windows": [
+    "main"
+  ],
+  "permissions": []
+}
